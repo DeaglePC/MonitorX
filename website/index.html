@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MonitorX：菜单栏系统监视器</title>
-  <meta name="description" content="MonitorX 按应用查看 Mac 系统占用，并在菜单栏显示 Codex、Claude 剩余额度与重置时间。macOS 26 菜单栏应用。">
+  <meta name="description" content="MonitorX 按应用查看 Mac 系统占用，监控 Codex、Claude、Antigravity 剩余额度与重置倒计时，并内置多 Agent Token 统计看板。macOS 26 菜单栏应用。">
   <meta name="color-scheme" content="light dark">
   <meta property="og:title" content="MonitorX：谁在占用你的 Mac，一眼就知道">
-  <meta property="og:description" content="常驻菜单栏，按应用查看系统占用，监控 Codex、Claude 剩余额度。支持 Intel 与 Apple Silicon，不向开发者上传数据。">
+  <meta property="og:description" content="常驻菜单栏，按应用查看系统占用，监控 Codex、Claude、Antigravity 剩余额度与多 Agent Token 消耗。支持 Intel 与 Apple Silicon，不向开发者上传数据。">
   <meta property="og:type" content="website">
   <meta property="og:image" content="images/hero.png">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -44,9 +44,9 @@
     <section class="hero wrap">
       <p class="eyebrow">MonitorX · macOS 菜单栏系统监视器</p>
       <h1>谁在占用你的 Mac，<br>一眼就知道。</h1>
-      <p class="lede">MonitorX 常驻菜单栏，把 CPU、内存、网络、磁盘按应用排好队。Chrome 的几十个 Helper 进程合成一行，点开再看每个进程。也能查看 Codex、Claude 剩余额度，写代码前先看还剩多少。</p>
+      <p class="lede">MonitorX 常驻菜单栏，把 CPU、内存、网络、磁盘按应用排好队。Chrome 的几十个 Helper 进程合成一行，点开再看每个进程。也能查看 Codex、Claude、Antigravity 剩余额度与重置倒计时，并统计各 Agent 的 Token 消耗与热力图。</p>
       <div class="actions">
-        <a class="btn solid" data-release-download href="https://github.com/DeaglePC/MonitorX/releases/download/v1.2.0/MonitorX-1.2.0.dmg">下载 MonitorX <span aria-hidden="true">↓</span></a>
+        <a class="btn solid" data-release-download href="https://github.com/DeaglePC/MonitorX/releases/download/v1.3.0/MonitorX-1.3.0.dmg">下载 MonitorX <span aria-hidden="true">↓</span></a>
         <a class="btn" href="#screens">看真实界面</a>
         <a class="text-link" href="https://github.com/DeaglePC/MonitorX" target="_blank" rel="noopener noreferrer">查看 GitHub 仓库 ↗</a>
       </div>
@@ -155,9 +155,13 @@
     <!-- AI usage: production cards rendered with labeled demo readings -->
     <section id="ai-usage" class="story wrap usage-story" aria-labelledby="usage-h">
       <div class="say">
-        <p class="eyebrow">官网版 · Codex / Claude</p>
-        <h2 id="usage-h">AI 额度：还剩多少，何时重置</h2>
-        <p>概览页查看剩余比例、重置时间和更新时间；菜单栏显示各自剩余最少的额度窗口。忙着写代码时，也能抬头确认用量。</p>
+        <p class="eyebrow">官网版 · Codex / Claude / Antigravity</p>
+        <h2 id="usage-h">AI 额度与 Token：还剩多少，何时重置</h2>
+        <p>概览页查看 Codex、Claude、Antigravity 剩余比例、重置时间与实时倒计时；独立 Token 标签页统计各大 Agent 的 24 小时 / 30 天趋势、52 周热力图、等效费用与缓存命中率。</p>
+        <div class="usage-detail">
+          <h3>Antigravity：官方 CLI 只读查询</h3>
+          <p>通过本机官方 <code>agy usage --json</code> 读取各模型分组的 5 小时与 7 天剩余额度及重置倒计时，凭证始终留在 Antigravity 内，每 5 分钟自动刷新。</p>
+        </div>
         <div class="usage-detail">
           <h3>Codex：登录后自动查询</h3>
           <p>安装官方 Codex CLI，用 ChatGPT 账号登录后即可显示。每 5 分钟自动刷新，也支持手动刷新；可明确授权启用直接查询，token 不保存或导出。显示返回的额度窗口，不推算缺失数据。</p>
@@ -232,7 +236,8 @@
           <tr><th scope="row">电池与硬件信息</th><td>有</td><td>有</td></tr>
           <tr><th scope="row">按应用与进程的占用排行</th><td>有</td><td class="no">无</td></tr>
           <tr><th scope="row">传感器页（温度、风扇）</th><td>有</td><td class="no">无</td></tr>
-          <tr><th scope="row">Codex / Claude 额度及菜单栏显示</th><td>直接接入</td><td>授权本地快照</td></tr>
+          <tr><th scope="row">Codex / Claude / Antigravity 额度及菜单栏显示</th><td>直接接入</td><td>授权本地快照</td></tr>
+          <tr><th scope="row">多 Agent Token 统计（趋势 / 52 周热力图 / 费用）</th><td>自动扫描</td><td>授权日志目录</td></tr>
           <tr><th scope="row">图片及文字复制 / 导出</th><td>有</td><td>有</td></tr>
         </tbody>
       </table>
@@ -243,10 +248,10 @@
       <h2>下载 MonitorX</h2>
       <p class="lede sm">需要 macOS 26 或更高版本，Intel 与 Apple Silicon 通用。面板关闭时约占 1% 单核、27 MB 内存。</p>
       <div class="actions">
-        <a class="btn solid big" data-release-download href="https://github.com/DeaglePC/MonitorX/releases/download/v1.2.0/MonitorX-1.2.0.dmg">下载 macOS 版 <span aria-hidden="true">↓</span></a>
+        <a class="btn solid big" data-release-download href="https://github.com/DeaglePC/MonitorX/releases/download/v1.3.0/MonitorX-1.3.0.dmg">下载 macOS 版 <span aria-hidden="true">↓</span></a>
         <a class="btn big" href="https://github.com/DeaglePC/MonitorX/releases/latest" target="_blank" rel="noopener noreferrer">查看版本说明 ↗</a>
       </div>
-      <p class="release-note">官网版 <span data-release-version>v1.2.0</span> · DMG 安装包 · 通过 GitHub Releases 下载</p>
+      <p class="release-note">官网版 <span data-release-version>v1.3.0</span> · DMG 安装包 · 通过 GitHub Releases 下载</p>
       <ol class="steps">
         <li>打开 dmg，把 MonitorX 拖进「应用程序」。</li>
         <li>首次打开若提示无法验证开发者，在终端执行下面的命令，或右键选择「打开」。

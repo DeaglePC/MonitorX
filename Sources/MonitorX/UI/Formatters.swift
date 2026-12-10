@@ -47,4 +47,40 @@ enum Fmt {
     }
 
     static func temp(_ c: Double) -> String { String(format: "%.0f°C", c) }
+
+    /// Remaining duration until a future reset timestamp ("3 d 11 h", "3 h 45 min", "12 min"), or nil if already passed.
+    static func countdown(until date: Date, now: Date = Date()) -> String? {
+        let remaining = Int(date.timeIntervalSince(now))
+        guard remaining > 0 else { return nil }
+        let d = remaining / 86400
+        let h = (remaining % 86400) / 3600
+        let m = (remaining % 3600) / 60
+        if d > 0 { return L("%1$@ d %2$@ h", "\(d)", "\(h)") }
+        if h > 0 { return L("%1$@ h %2$@ min", "\(h)", "\(m)") }
+        return L("%@ min", "\(max(1, m))")
+    }
+
+    /// Formats a reset timestamp with live remaining countdown for tooltips and text snapshots.
+    static func resetSummary(_ timestamp: Double, now: Date = Date()) -> String {
+        let date = Date(timeIntervalSince1970: timestamp)
+        let formatted = date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))
+        if let left = countdown(until: date, now: now) {
+            return "\(formatted) (\(L("%@ left", left)))"
+        }
+        return formatted
+    }
+
+    /// Compact human-readable token count: "842", "12.4K", "3.85M", "1.20B".
+    static func tokens(_ count: Int64) -> String {
+        let value = Double(max(0, count))
+        if value < 1_000 { return "\(Int64(value))" }
+        let units: [(Double, String)] = [(1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K")]
+        for (scale, suffix) in units where value >= scale {
+            let scaled = value / scale
+            if scaled >= 100 { return String(format: "%.0f%@", scaled, suffix) }
+            if scaled >= 10 { return String(format: "%.1f%@", scaled, suffix) }
+            return String(format: "%.2f%@", scaled, suffix)
+        }
+        return "\(Int64(value))"
+    }
 }

@@ -64,6 +64,28 @@ enum QuotaSnapshotFile {
         }
         return try JSONDecoder().decode(ClaudeQuotaSnapshot.self, from: data)
     }
+
+    static func antigravity(_ data: Data) throws -> AntigravityQuotaSnapshot {
+        let root = try object(data, keys: ["provider", "updatedAt", "groups"])
+        guard root["provider"] as? String == "antigravity",
+              let groups = root["groups"] as? [[String: Any]], !groups.isEmpty, groups.count <= 16 else { throw Invalid.snapshot }
+        for group in groups {
+            guard Set(group.keys).isSubset(of: ["name", "description", "buckets"]),
+                  let name = group["name"] as? String, !name.isEmpty, name.count <= 100,
+                  let buckets = group["buckets"] as? [[String: Any]], !buckets.isEmpty, buckets.count <= 16 else { throw Invalid.snapshot }
+            for bucket in buckets {
+                guard Set(bucket.keys).isSubset(of: ["id", "name", "window", "remainingFraction", "resetsAt"]),
+                      let id = bucket["id"] as? String, !id.isEmpty, id.count <= 100,
+                      let bName = bucket["name"] as? String, !bName.isEmpty, bName.count <= 100,
+                      let window = bucket["window"] as? String, !window.isEmpty, window.count <= 32,
+                      let fraction = bucket["remainingFraction"] as? Double, fraction.isFinite, (0...1).contains(fraction) else { throw Invalid.snapshot }
+                if let reset = bucket["resetsAt"], !(reset is NSNull) {
+                    guard let value = reset as? Double, value.isFinite, value > 0 else { throw Invalid.snapshot }
+                }
+            }
+        }
+        return try JSONDecoder().decode(AntigravityQuotaSnapshot.self, from: data)
+    }
 }
 
 #if APPSTORE
@@ -81,6 +103,7 @@ final class QuotaFileAccess {
 
     private func validate(_ data: Data) throws {
         if provider == "codex" { _ = try QuotaSnapshotFile.codex(data) }
+        else if provider == "antigravity" { _ = try QuotaSnapshotFile.antigravity(data) }
         else { _ = try QuotaSnapshotFile.claude(data) }
     }
 

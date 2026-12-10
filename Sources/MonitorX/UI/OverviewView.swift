@@ -10,11 +10,15 @@ struct OverviewView: View {
         PageScroll {
             VStack(spacing: 14) {
                 header
-                if settings.showCodexUsage || settings.showClaudeUsage {
-                    let count = width >= 760 && settings.showCodexUsage && settings.showClaudeUsage ? 2 : 1
+                let visibleQuotas = (settings.showCodexUsage ? 1 : 0) + (settings.showClaudeUsage ? 1 : 0) + (settings.showAntigravityUsage ? 1 : 0)
+                if visibleQuotas > 0 {
+                    let count = width >= 980 && visibleQuotas >= 3 ? 3 : (width >= 760 && visibleQuotas >= 2 ? 2 : 1)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: count), spacing: 14) {
                         quotaCards
                     }
+                }
+                if Edition.hasAgentTokens && settings.showAgentTokens {
+                    AgentTokenUsageCard(monitor: m.agentTokens, onTap: { go(.tokens) })
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 12)], spacing: 12) {
                     cpuCard
@@ -33,16 +37,13 @@ struct OverviewView: View {
     @ViewBuilder private var quotaCards: some View {
         if settings.showCodexUsage { CodexUsageCard(usage: m.codexUsage) }
         if settings.showClaudeUsage { ClaudeUsageCard(usage: m.claudeUsage) }
+        if settings.showAntigravityUsage { AntigravityUsageCard(usage: m.antigravityUsage) }
     }
 
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "gauge.with.dots.needle.67percent")
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 42, height: 42)
-                .background(LinearGradient(colors: Tab.overview.colors, startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 13))
-                .shadow(color: Theme.cpu.opacity(0.4), radius: 8, y: 3)
+            MonitorXBrandMark(size: 42)
+                .shadow(color: Color.black.opacity(0.32), radius: 8, y: 3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.hardware.modelName)
                     .font(.system(size: 20, weight: .bold, design: .rounded))

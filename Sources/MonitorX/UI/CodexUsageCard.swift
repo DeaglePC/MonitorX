@@ -63,9 +63,7 @@ struct CodexUsageCard: View {
                             }
                             .frame(height: 5)
                         }
-                        Text(L("Resets: %@", window.resetsAt.map { dateString(Date(timeIntervalSince1970: $0)) } ?? "—"))
-                            .font(.caption2).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        QuotaResetRow(resetsAt: window.resetsAt)
                     }
                 }
             }

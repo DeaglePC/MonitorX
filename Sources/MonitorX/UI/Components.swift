@@ -17,6 +17,8 @@ enum Theme {
     static let temp2 = Color(red: 1.00, green: 0.58, blue: 0.42)
     static let hw = Color(red: 0.42, green: 0.45, blue: 1.00)
     static let hw2 = Color(red: 0.65, green: 0.60, blue: 1.00)
+    static let tokens = Color(red: 0.34, green: 0.44, blue: 0.98)
+    static let tokens2 = Color(red: 0.58, green: 0.42, blue: 1.00)
 
     /// Bars stay calm until a process gets heavy, then warm up so hot spots pop out.
     static func heat(_ severity: Double, base: Color) -> Color {
@@ -39,15 +41,20 @@ enum Theme {
 }
 
 enum Tab: String, CaseIterable, Identifiable {
-    case overview, cpu, memory, network, disk, sensors, hardware
+    case overview, tokens, cpu, memory, network, disk, sensors, hardware
     var id: String { rawValue }
 
-    /// Tabs offered by this edition (the sandboxed App Store build has no sensor page).
-    static var available: [Tab] { allCases.filter { $0 != .sensors || Edition.hasSensors } }
+    /// Tabs offered by this edition (the sandboxed App Store build has no sensor or local agent-token pages).
+    static var available: [Tab] {
+        allCases.filter {
+            ($0 != .sensors || Edition.hasSensors) && ($0 != .tokens || Edition.hasAgentTokens)
+        }
+    }
 
     var title: String {
         switch self {
         case .overview: L("Overview")
+        case .tokens: L("Tokens")
         case .cpu: L("CPU")
         case .memory: L("Memory")
         case .network: L("Network")
@@ -60,6 +67,7 @@ enum Tab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .overview: "square.grid.2x2.fill"
+        case .tokens: "sparkles"
         case .cpu: "cpu.fill"
         case .memory: "memorychip.fill"
         case .network: "arrow.up.arrow.down.circle.fill"
@@ -72,6 +80,7 @@ enum Tab: String, CaseIterable, Identifiable {
     var colors: [Color] {
         switch self {
         case .overview: [Theme.hw2, Theme.cpu]
+        case .tokens: [Theme.tokens2, Theme.tokens]
         case .cpu: [Theme.cpu2, Theme.cpu]
         case .memory: [Theme.mem2, Theme.mem]
         case .network: [Theme.down2, Theme.down]
@@ -118,7 +127,13 @@ struct PageScroll<Content: View>: View {
         if isSnapshot {
             content.fixedSize(horizontal: false, vertical: true)
         } else {
-            ScrollView { content }.scrollIndicators(.hidden)
+            if #available(macOS 26.0, *) {
+                ScrollView { content }
+                    .scrollIndicators(.hidden)
+                    .scrollEdgeEffectStyle(.soft, for: .bottom)
+            } else {
+                ScrollView { content }.scrollIndicators(.hidden)
+            }
         }
     }
 }
@@ -318,6 +333,115 @@ struct InfoRow: View {
                 }
         }
         .font(.system(size: 12.5))
+    }
+}
+
+// MARK: - Quota reset countdown row
+
+struct QuotaResetRow: View {
+    let resetsAt: Double?
+    @Environment(\.isSnapshot) private var isSnapshot
+
+    var body: some View {
+        if isSnapshot {
+            row(now: Date())
+        } else {
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                row(now: context.date)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func row(now: Date) -> some View {
+        if let resetsAt {
+            let date = Date(timeIntervalSince1970: resetsAt)
+            let formatted = date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(L("Resets: %@", formatted))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                if let left = Fmt.countdown(until: date, now: now) {
+                    Text(L("%@ left", left))
+                        .fontWeight(.medium)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+            }
+            .font(.caption2)
+        } else {
+            Text(L("Resets: %@", "—"))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+// MARK: - App brand mark (U6 open-bottom monitor + dual-line telemetry)
+
+struct MonitorXBrandMark: View {
+    var size: CGFloat = 42
+
+    var body: some View {
+        let radius = size * 0.28
+        ZStack {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [Color(red: 0.115, green: 0.125, blue: 0.160), Color(red: 0.045, green: 0.050, blue: 0.068)],
+                    startPoint: .top, endPoint: .bottom
+                ))
+            Canvas { ctx, sz in
+                let w = sz.width, h = sz.height
+                func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x / 128 * w, y: y / 128 * h) }
+                let strokeW = max(1.3, (size <= 20 ? 8.0 : 5.8) / 128 * w)
+                let cr = 10.5 / 128 * w
+
+                // Open-bottom monitor frame
+                var frame = Path()
+                frame.move(to: pt(43, 88))
+                frame.addLine(to: pt(32.5, 88))
+                frame.addArc(tangent1End: pt(22, 88), tangent2End: pt(22, 77.5), radius: cr)
+                frame.addLine(to: pt(22, 38.5))
+                frame.addArc(tangent1End: pt(22, 28), tangent2End: pt(32.5, 28), radius: cr)
+                frame.addLine(to: pt(95.5, 28))
+                frame.addArc(tangent1End: pt(106, 28), tangent2End: pt(106, 38.5), radius: cr)
+                frame.addLine(to: pt(106, 77.5))
+                frame.addArc(tangent1End: pt(106, 88), tangent2End: pt(95.5, 88), radius: cr)
+                frame.addLine(to: pt(85, 88))
+                ctx.stroke(frame, with: .color(Color(red: 0.96, green: 0.97, blue: 0.985)),
+                           style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
+
+                // Floating stand bar
+                var stand = Path()
+                stand.move(to: pt(48, 100))
+                stand.addLine(to: pt(80, 100))
+                ctx.stroke(stand, with: .color(Color(red: 0.96, green: 0.97, blue: 0.985).opacity(0.45)),
+                           style: StrokeStyle(lineWidth: strokeW, lineCap: .round))
+
+                // Subtle dashed crossing baseline (when large enough)
+                if size >= 28 {
+                    var dash = Path()
+                    dash.move(to: pt(38, 49))
+                    dash.addLine(to: pt(90, 71))
+                    ctx.stroke(dash, with: .color(.white.opacity(0.24)),
+                               style: StrokeStyle(lineWidth: max(0.8, 3.0 / 128 * w), lineCap: .round, dash: [3.2 / 128 * w, 6.0 / 128 * w]))
+                }
+
+                // International Orange telemetry fold
+                var wave = Path()
+                wave.move(to: pt(37, 71))
+                wave.addLine(to: pt(55.5, 45.5))
+                wave.addLine(to: pt(72, 69.5))
+                wave.addLine(to: pt(90.5, 43.5))
+                ctx.stroke(wave, with: .color(Color(red: 1.0, green: 0.353, blue: 0.122)),
+                           style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
+            }
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75)
+        }
+        .frame(width: size, height: size)
     }
 }
 

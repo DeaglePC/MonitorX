@@ -28,7 +28,7 @@ enum TextSnapshot {
                 for window in snapshot.quotaWindows {
                     lines.append(window.duration + " · " + L("Remaining: %@", window.remaining.map { Fmt.percent($0 / 100) } ?? "—"))
                     if let reset = window.resetsAt {
-                        lines.append(L("Resets: %@", Date(timeIntervalSince1970: reset).formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))))
+                        lines.append(L("Resets: %@", Fmt.resetSummary(reset)))
                     }
                 }
                 lines.append(L("Updated: %@", Date(timeIntervalSince1970: snapshot.updatedAt).formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))))
@@ -47,9 +47,7 @@ enum TextSnapshot {
                     lines.append(bucket.title)
                     for window in bucket.windows {
                         lines.append("  \(window.duration) · " + L("Remaining: %@", window.remaining.map { Fmt.percent($0 / 100) } ?? "—"))
-                        lines.append("  " + L("Resets: %@", window.resetsAt.map {
-                            Date(timeIntervalSince1970: $0).formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))
-                        } ?? "—"))
+                        lines.append("  " + L("Resets: %@", window.resetsAt.map { Fmt.resetSummary($0) } ?? "—"))
                     }
                 }
                 if m.codexUsage.isStale && m.codexUsage.updatedAt != nil { lines.append(L("Last reading (may be outdated)")) }
@@ -59,6 +57,43 @@ enum TextSnapshot {
                 if let updated = m.codexUsage.updatedAt {
                     lines.append(L("Updated: %@", updated.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))))
                 }
+            }
+            if settings.showAntigravityUsage {
+                lines.append(L("Antigravity Usage"))
+                for group in m.antigravityUsage.groups {
+                    lines.append(group.name)
+                    for bucket in group.buckets {
+                        lines.append("  \(bucket.duration) · " + L("Remaining: %@", Fmt.percent(bucket.remainingPercent / 100)))
+                        if let reset = bucket.resetsAt {
+                            lines.append("  " + L("Resets: %@", Fmt.resetSummary(reset)))
+                        }
+                    }
+                }
+                if m.antigravityUsage.isStale && m.antigravityUsage.updatedAt != nil { lines.append(L("Last reading (may be outdated)")) }
+                if m.antigravityUsage.errorKey != nil {
+                    lines.append(m.antigravityUsage.errorMessage)
+                } else if m.antigravityUsage.groups.flatMap(\.buckets).isEmpty { lines.append(L("No quota data available")) }
+                if let updated = m.antigravityUsage.updatedAt {
+                    lines.append(L("Updated: %@", updated.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))))
+                }
+            }
+        case .tokens:
+            let report = m.agentTokens.report
+            let cur = m.agentTokens.currency
+            lines.append("\(L("Agent Tokens")) · \(report.period.title)")
+            if report.total.total > 0 {
+                lines += [
+                    row(L("Total"), "\(Fmt.tokens(report.total.total)) (\(cur.format(report.total.costUSD)))"),
+                    row(L("Cache Hit"), Fmt.percent(report.total.cacheHitRate, digits: 1)),
+                    "  " + L("In %1$@ · Out %2$@ · Cache %3$@",
+                             Fmt.tokens(report.total.input), Fmt.tokens(report.total.output), Fmt.tokens(report.total.cacheTotal)),
+                    L("%1$@ sessions · %2$@ turns", "\(report.total.sessions)", "\(report.total.requests)")
+                ]
+                for item in report.agents {
+                    lines.append("  \(item.agent.displayName): \(Fmt.tokens(item.tokens.total)) · \(cur.format(item.tokens.costUSD)) (" + L("%@ sessions", "\(item.tokens.sessions)") + ")")
+                }
+            } else {
+                lines.append(L("No token data for this period"))
             }
         case .cpu:
             lines = [row(L("Chip"), h.shortChip), L("%1$@ cores · %2$@ threads", "\(h.physicalCores)", "\(h.logicalCores)"),

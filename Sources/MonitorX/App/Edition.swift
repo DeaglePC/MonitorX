@@ -11,4 +11,5 @@ enum Edition {
 
     static var hasProcessDetail: Bool { !isAppStore }
     static var hasSensors: Bool { !isAppStore }
+    static var hasAgentTokens: Bool { true }
 }

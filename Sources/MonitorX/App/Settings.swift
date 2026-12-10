@@ -17,6 +17,9 @@ final class Settings {
     var showClaudeInMenuBar: Bool { didSet { save("showClaudeInMenuBar", showClaudeInMenuBar) } }
     var showCodexInMenuBar: Bool { didSet { save("showCodexInMenuBar", showCodexInMenuBar) } }
     var showCodexUsage: Bool { didSet { save("showCodexUsage", showCodexUsage) } }
+    var showAntigravityUsage: Bool { didSet { save("showAntigravityUsage", showAntigravityUsage) } }
+    var showAntigravityInMenuBar: Bool { didSet { save("showAntigravityInMenuBar", showAntigravityInMenuBar) } }
+    var showAgentTokens: Bool { didSet { save("showAgentTokens", showAgentTokens) } }
     var menuBarAppearance: MenuBarAppearance {
         didSet { UserDefaults.standard.set(menuBarAppearance.rawValue, forKey: "menuBarAppearance") }
     }
@@ -39,6 +42,10 @@ final class Settings {
         d.register(defaults: ["showCodexUsage": true, "showCodexInMenuBar": true])
         showCodexInMenuBar = d.bool(forKey: "showCodexInMenuBar")
         showCodexUsage = d.bool(forKey: "showCodexUsage")
+        d.register(defaults: ["showAntigravityUsage": true, "showAntigravityInMenuBar": true, "showAgentTokens": true])
+        showAntigravityUsage = d.bool(forKey: "showAntigravityUsage")
+        showAntigravityInMenuBar = d.bool(forKey: "showAntigravityInMenuBar")
+        showAgentTokens = d.bool(forKey: "showAgentTokens")
         menuBarAppearance = MenuBarAppearance(rawValue: d.string(forKey: "menuBarAppearance") ?? "") ?? .automatic
         d.register(defaults: ["showCPU": true, "showMemory": true, "showNetwork": true, "showDisk": false,
                                "showTemperature": false, "showFan": false, "groupByApp": true])

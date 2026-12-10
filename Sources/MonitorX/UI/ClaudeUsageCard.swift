@@ -73,7 +73,7 @@ struct ClaudeUsageCard: View {
                             }.frame(height: 5)
                         }
                         if let reset = window.resetsAt {
-                            Text(L("Resets: %@", dateString(reset))).font(.caption2).foregroundStyle(.secondary)
+                            QuotaResetRow(resetsAt: reset)
                         }
                     }
                 }

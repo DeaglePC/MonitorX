@@ -188,12 +188,7 @@ private struct BrandIcon: View {
     var size: CGFloat = 22
 
     var body: some View {
-        Image(systemName: "gauge.with.dots.needle.67percent")
-            .font(.system(size: size * 0.5, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(LinearGradient(colors: Tab.overview.colors, startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: .rect(cornerRadius: size * 0.3, style: .continuous))
+        MonitorXBrandMark(size: size)
     }
 }
 

@@ -23,6 +23,7 @@ final class StatusItemController: NSObject {
         }
         monitor.onUpdate = { [weak self] in self?.refresh() }
         monitor.codexUsage.onUpdate = { [weak self] in self?.refresh() }
+        monitor.antigravityUsage.onUpdate = { [weak self] in self?.refresh() }
         refresh()
     }
 
@@ -64,7 +65,10 @@ final class StatusItemController: NSObject {
         if settings.showClaudeUsage || settings.showClaudeInMenuBar { monitor.claudeUsage.refresh() }
         let wantsClaude = settings.showClaudeInMenuBar && monitor.claudeUsage.isConnected
         let wantsCodex = settings.showCodexInMenuBar
+        let wantsAntigravity = settings.showAntigravityInMenuBar
         monitor.codexUsage.setEnabled(settings.showCodexUsage || wantsCodex)
+        monitor.antigravityUsage.setEnabled(settings.showAntigravityUsage || wantsAntigravity)
+        monitor.agentTokens.setEnabled(Edition.hasAgentTokens)
         var segs: [Segment] = []
         let codexSegment = Segment(label: "CODEX", lines: [monitor.codexUsage.menuBarRemaining.map {
             Fmt.percent($0 / 100) + (monitor.codexUsage.isStale ? "*" : "")
@@ -74,6 +78,10 @@ final class StatusItemController: NSObject {
             Fmt.percent($0 / 100) + (monitor.claudeUsage.isStale ? "*" : "")
         } ?? "–"], widthSample: "100%*")
         if wantsClaude { segs.append(claudeSegment) }
+        let antigravitySegment = Segment(label: "AGY", lines: [monitor.antigravityUsage.menuBarRemaining.map {
+            Fmt.percent($0 / 100) + (monitor.antigravityUsage.isStale ? "*" : "")
+        } ?? "–"], widthSample: "100%*")
+        if wantsAntigravity { segs.append(antigravitySegment) }
         if settings.showCPU {
             segs.append(Segment(label: "CPU", lines: [Fmt.percent(monitor.cpu.total)], widthSample: "100%"))
         }
@@ -108,15 +116,17 @@ final class StatusItemController: NSObject {
         let screen = button.window?.screen ?? NSScreen.main
         let compact = settings.menuBarAppearance == .compact ||
             (settings.menuBarAppearance == .automatic && (screen?.safeAreaInsets.top ?? 0) > 0)
-        if compact && (wantsCodex || wantsClaude) && settings.menuBarAppearance != .compact {
+        if compact && (wantsCodex || wantsClaude || wantsAntigravity) && settings.menuBarAppearance != .compact {
             // Keep the requested quota visible while omitting wider system metrics on a notched screen.
             statusItem.length = NSStatusItem.variableLength
-            button.image = Self.render((wantsCodex ? [codexSegment] : []) + (wantsClaude ? [claudeSegment] : []))
+            button.image = Self.render(
+                (wantsCodex ? [codexSegment] : []) +
+                (wantsClaude ? [claudeSegment] : []) +
+                (wantsAntigravity ? [antigravitySegment] : [])
+            )
         } else if segs.isEmpty || compact {
             statusItem.length = NSStatusItem.squareLength
-            let img = NSImage(systemSymbolName: "gauge.with.dots.needle.50percent", accessibilityDescription: "MonitorX")
-            img?.isTemplate = true
-            button.image = img
+            button.image = Self.compactMenuBarIcon
         } else {
             statusItem.length = NSStatusItem.variableLength
             button.image = Self.render(segs)
@@ -131,7 +141,7 @@ final class StatusItemController: NSObject {
                 for window in bucket.windows {
                     lines.append(window.duration + " · " + L("Remaining: %@", window.remaining.map { Fmt.percent($0 / 100) } ?? "—"))
                     if let reset = window.resetsAt {
-                        lines.append(L("Resets: %@", Date(timeIntervalSince1970: reset).formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))))
+                        lines.append(L("Resets: %@", Fmt.resetSummary(reset)))
                     }
                 }
             }
@@ -156,7 +166,75 @@ final class StatusItemController: NSObject {
             } else { lines.append(Edition.isAppStore ? L("Connect a quota snapshot file to view usage.") : L("Start a Claude Code conversation to update usage.")) }
             button.toolTip = (button.toolTip ?? "") + "\n\n" + lines.joined(separator: "\n")
         }
+        if wantsAntigravity {
+            var lines = [L("Antigravity Usage")]
+            for group in monitor.antigravityUsage.groups {
+                lines.append(group.name)
+                for bucket in group.buckets {
+                    lines.append(bucket.duration + " · " + L("Remaining: %@", Fmt.percent(bucket.remainingPercent / 100)))
+                    if let reset = bucket.resetsAt {
+                        lines.append(L("Resets: %@", Fmt.resetSummary(reset)))
+                    }
+                }
+            }
+            if monitor.antigravityUsage.errorKey != nil { lines.append(monitor.antigravityUsage.errorMessage) }
+            else if monitor.antigravityUsage.isStale && monitor.antigravityUsage.updatedAt != nil { lines.append(L("Last reading (may be outdated)")) }
+            if let date = monitor.antigravityUsage.updatedAt {
+                lines.append(L("Updated: %@", date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))))
+            }
+            button.toolTip = (button.toolTip ?? "") + "\n\n" + lines.joined(separator: "\n")
+        }
     }
+
+    /// Monochrome template glyph matching the U6 open-bottom monitor mark for compact menu-bar mode.
+    private static let compactMenuBarIcon: NSImage = {
+        let size = NSSize(width: 18, height: 18)
+        let img = NSImage(size: size, flipped: true) { rect in
+            func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                CGPoint(x: x / 128 * rect.width, y: y / 128 * rect.height)
+            }
+            let ctx = NSGraphicsContext.current!.cgContext
+            ctx.setStrokeColor(NSColor.black.cgColor)
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+
+            let frame = CGMutablePath()
+            let cr = 12.0 / 128 * rect.width
+            frame.move(to: pt(42, 92))
+            frame.addLine(to: pt(28, 92))
+            frame.addArc(tangent1End: pt(14, 92), tangent2End: pt(14, 78), radius: cr)
+            frame.addLine(to: pt(14, 34))
+            frame.addArc(tangent1End: pt(14, 20), tangent2End: pt(28, 20), radius: cr)
+            frame.addLine(to: pt(100, 20))
+            frame.addArc(tangent1End: pt(114, 20), tangent2End: pt(114, 34), radius: cr)
+            frame.addLine(to: pt(114, 78))
+            frame.addArc(tangent1End: pt(114, 92), tangent2End: pt(100, 92), radius: cr)
+            frame.addLine(to: pt(86, 92))
+            ctx.addPath(frame)
+            ctx.setLineWidth(1.45)
+            ctx.strokePath()
+
+            let stand = CGMutablePath()
+            stand.move(to: pt(46, 108))
+            stand.addLine(to: pt(82, 108))
+            ctx.addPath(stand)
+            ctx.setLineWidth(1.45)
+            ctx.strokePath()
+
+            let wave = CGMutablePath()
+            wave.move(to: pt(34, 72))
+            wave.addLine(to: pt(54, 42))
+            wave.addLine(to: pt(73, 70))
+            wave.addLine(to: pt(94, 40))
+            ctx.addPath(wave)
+            ctx.setLineWidth(1.55)
+            ctx.strokePath()
+            return true
+        }
+        img.isTemplate = true
+        img.accessibilityDescription = "MonitorX"
+        return img
+    }()
 
     private static func render(_ segs: [Segment]) -> NSImage {
         let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)

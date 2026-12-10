@@ -5,6 +5,8 @@ import Observation
 final class SystemMonitor {
     let codexUsage = CodexUsageMonitor()
     let claudeUsage = ClaudeUsageMonitor()
+    let antigravityUsage = AntigravityUsageMonitor()
+    let agentTokens = AgentTokenMonitor()
     static let historyCapacity = 60
 
     // Published state (main thread)
@@ -99,7 +101,11 @@ final class SystemMonitor {
         queue.async { [self] in menuBarSensors = on }
     }
 
-    func shutdown() { codexUsage.shutdown() }
+    func shutdown() {
+        codexUsage.shutdown()
+        antigravityUsage.shutdown()
+        agentTokens.shutdown()
+    }
 
     // MARK: sampling
 
