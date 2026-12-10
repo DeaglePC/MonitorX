@@ -8,6 +8,20 @@ enum MenuBarAppearance: String {
 
 enum MenuBarClickBehavior: String { case quickPanel, mainWindow }
 
+enum QuotaDisplayMode: String {
+    case remaining, used
+
+    func percent(fromRemaining remaining: Double) -> Double {
+        let clamped = max(0, min(100, remaining))
+        return self == .remaining ? clamped : max(0, min(100, 100 - clamped))
+    }
+
+    func label(fromRemaining remaining: Double?) -> String {
+        let formatted = remaining.map { Fmt.percent(percent(fromRemaining: $0) / 100) } ?? "—"
+        return self == .remaining ? L("Remaining: %@", formatted) : L("Used: %@", formatted)
+    }
+}
+
 @Observable
 final class Settings {
     var menuBarClickBehavior: MenuBarClickBehavior {
@@ -20,6 +34,9 @@ final class Settings {
     var showAntigravityUsage: Bool { didSet { save("showAntigravityUsage", showAntigravityUsage) } }
     var showAntigravityInMenuBar: Bool { didSet { save("showAntigravityInMenuBar", showAntigravityInMenuBar) } }
     var showAgentTokens: Bool { didSet { save("showAgentTokens", showAgentTokens) } }
+    var quotaDisplayMode: QuotaDisplayMode {
+        didSet { UserDefaults.standard.set(quotaDisplayMode.rawValue, forKey: "quotaDisplayMode") }
+    }
     var menuBarAppearance: MenuBarAppearance {
         didSet { UserDefaults.standard.set(menuBarAppearance.rawValue, forKey: "menuBarAppearance") }
     }
@@ -46,6 +63,7 @@ final class Settings {
         showAntigravityUsage = d.bool(forKey: "showAntigravityUsage")
         showAntigravityInMenuBar = d.bool(forKey: "showAntigravityInMenuBar")
         showAgentTokens = d.bool(forKey: "showAgentTokens")
+        quotaDisplayMode = QuotaDisplayMode(rawValue: d.string(forKey: "quotaDisplayMode") ?? "") ?? .remaining
         menuBarAppearance = MenuBarAppearance(rawValue: d.string(forKey: "menuBarAppearance") ?? "") ?? .automatic
         d.register(defaults: ["showCPU": true, "showMemory": true, "showNetwork": true, "showDisk": false,
                                "showTemperature": false, "showFan": false, "groupByApp": true])

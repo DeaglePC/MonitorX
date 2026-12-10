@@ -26,7 +26,7 @@ enum TextSnapshot {
                 lines.append(L("Claude Usage"))
                 if m.claudeUsage.isStale { lines.append(L("Last reading (may be outdated)")) }
                 for window in snapshot.quotaWindows {
-                    lines.append(window.duration + " · " + L("Remaining: %@", window.remaining.map { Fmt.percent($0 / 100) } ?? "—"))
+                    lines.append(window.duration + " · " + settings.quotaDisplayMode.label(fromRemaining: window.remaining))
                     if let reset = window.resetsAt {
                         lines.append(L("Resets: %@", Fmt.resetSummary(reset)))
                     }
@@ -46,7 +46,7 @@ enum TextSnapshot {
                 for bucket in m.codexUsage.buckets {
                     lines.append(bucket.title)
                     for window in bucket.windows {
-                        lines.append("  \(window.duration) · " + L("Remaining: %@", window.remaining.map { Fmt.percent($0 / 100) } ?? "—"))
+                        lines.append("  \(window.duration) · " + settings.quotaDisplayMode.label(fromRemaining: window.remaining))
                         lines.append("  " + L("Resets: %@", window.resetsAt.map { Fmt.resetSummary($0) } ?? "—"))
                     }
                 }
@@ -63,7 +63,7 @@ enum TextSnapshot {
                 for group in m.antigravityUsage.groups {
                     lines.append(group.name)
                     for bucket in group.buckets {
-                        lines.append("  \(bucket.duration) · " + L("Remaining: %@", Fmt.percent(bucket.remainingPercent / 100)))
+                        lines.append("  \(bucket.duration) · " + settings.quotaDisplayMode.label(fromRemaining: bucket.remainingPercent))
                         if let reset = bucket.resetsAt {
                             lines.append("  " + L("Resets: %@", Fmt.resetSummary(reset)))
                         }
@@ -84,13 +84,15 @@ enum TextSnapshot {
             if report.total.total > 0 {
                 lines += [
                     row(L("Total"), "\(Fmt.tokens(report.total.total)) (\(cur.format(report.total.costUSD)))"),
+                    row(L("Reply Speed"), Fmt.tokenSpeed(report.total.avgTokensPerSec)),
                     row(L("Cache Hit"), Fmt.percent(report.total.cacheHitRate, digits: 1)),
                     "  " + L("In %1$@ · Out %2$@ · Cache %3$@",
                              Fmt.tokens(report.total.input), Fmt.tokens(report.total.output), Fmt.tokens(report.total.cacheTotal)),
                     L("%1$@ sessions · %2$@ turns", "\(report.total.sessions)", "\(report.total.requests)")
                 ]
                 for item in report.agents {
-                    lines.append("  \(item.agent.displayName): \(Fmt.tokens(item.tokens.total)) · \(cur.format(item.tokens.costUSD)) (" + L("%@ sessions", "\(item.tokens.sessions)") + ")")
+                    let spd = item.tokens.avgTokensPerSec.map { " · \(Fmt.tokenSpeed($0))" } ?? ""
+                    lines.append("  \(item.agent.displayName): \(Fmt.tokens(item.tokens.total)) · \(cur.format(item.tokens.costUSD))\(spd) (" + L("%@ sessions", "\(item.tokens.sessions)") + ")")
                 }
             } else {
                 lines.append(L("No token data for this period"))

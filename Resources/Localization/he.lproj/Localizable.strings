@@ -287,7 +287,6 @@
 "Cache Hit" = "פגיעת מטמון";
 "Cache Hit %@" = "מטמון %@";
 "Cache %@" = "מטמון %@";
-"Activity" = "פעילות";
 "%1$@ turns · %2$@d active" = "%1$@ סבבים · %2$@ ימים פעילים";
 "Activity Heatmap" = "מפת פעילות";
 "Hourly Usage" = "שימוש שעתי";
@@ -316,3 +315,14 @@
 "Preview demo data" = "תצוגת נתוני הדגמה";
 "Select a local log folder for Antigravity, Claude Code, Codex, or Gemini CLI. Only token counts are read locally." = "בחר תיקיית יומנים מקומית עבור Antigravity, Claude Code, Codex או Gemini CLI. נקראת רק ספירת הטוקנים מקומית.";
 "Showing demo data" = "מציג נתוני הדגמה";
+"Quota Display" = "תצוגת מכסה";
+"Remaining" = "נותר";
+"Speed" = "מהירות";
+"Reply Speed" = "מהירות תגובה";
+"Peak %@" = "שיא %@";
+"Avg %@" = "ממוצע %@";
+"Running Now" = "פעיל כעת";
+"Live · 3s" = "חי · 3ש׳";
+"Running (%@)" = "פעילים (%@)";
+"No active sessions right now" = "אין סשנים פעילים כרגע";
+"LIVE" = "LIVE";

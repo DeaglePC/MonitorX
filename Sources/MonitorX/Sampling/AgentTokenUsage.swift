@@ -46,13 +46,14 @@ enum TokenPeriod: String, CaseIterable, Identifiable {
 }
 
 enum TokenChartMetric: String, CaseIterable, Identifiable {
-    case tokens, cost, turns
+    case tokens, cost, speed, turns
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .tokens: L("Tokens")
         case .cost: L("Cost")
+        case .speed: L("Speed")
         case .turns: L("Turns")
         }
     }
@@ -108,7 +109,6 @@ enum ModelPricing {
 
     static func rate(for model: String, agent: AgentKind) -> Rate {
         let m = model.lowercased()
-        // Anthropic Claude family
         if m.contains("opus") {
             return Rate(inputPerM: 15.0, outputPerM: 75.0, cacheReadPerM: 1.5, cacheWritePerM: 18.75)
         }
@@ -118,21 +118,18 @@ enum ModelPricing {
         if m.contains("haiku") {
             return Rate(inputPerM: 0.80, outputPerM: 4.0, cacheReadPerM: 0.08, cacheWritePerM: 1.0)
         }
-        // Google Gemini / Antigravity family
         if m.contains("neon") || m.contains("pro") || m.contains("ultra") {
             return Rate(inputPerM: 1.25, outputPerM: 10.0, cacheReadPerM: 0.3125, cacheWritePerM: 1.25)
         }
         if m.contains("carbon") || m.contains("hydrogen") || m.contains("argon") || m.contains("flash") {
             return Rate(inputPerM: 0.30, outputPerM: 2.50, cacheReadPerM: 0.075, cacheWritePerM: 0.30)
         }
-        // OpenAI GPT / Codex family
         if m.contains("mini") || m.contains("nano") {
             return Rate(inputPerM: 0.40, outputPerM: 1.60, cacheReadPerM: 0.10, cacheWritePerM: 0.40)
         }
         if m.contains("gpt") || m.contains("o3") || m.contains("o4") || m.contains("codex") {
             return Rate(inputPerM: 2.50, outputPerM: 10.0, cacheReadPerM: 0.625, cacheWritePerM: 2.50)
         }
-        // Fallback by agent
         switch agent {
         case .claude: return Rate(inputPerM: 3.0, outputPerM: 15.0, cacheReadPerM: 0.30, cacheWritePerM: 3.75)
         case .codex: return Rate(inputPerM: 2.50, outputPerM: 10.0, cacheReadPerM: 0.625, cacheWritePerM: 2.50)
@@ -148,7 +145,6 @@ enum ModelPricing {
                     + Double(output) * r.outputPerM
                     + Double(cacheRead) * r.cacheReadPerM
                     + Double(cacheWrite) * r.cacheWritePerM) / perM
-        // Money saved by reading from prompt cache instead of paying fresh input price.
         let saved = max(0, Double(cacheRead) * (r.inputPerM - r.cacheReadPerM) / perM)
         return (cost, saved)
     }
@@ -163,15 +159,23 @@ struct TokenBreakdown: Codable, Hashable {
     var sessions: Int = 0
     var costUSD: Double = 0
     var cacheSavedUSD: Double = 0
+    var timedOutput: Int64 = 0
+    var durationSeconds: Double = 0
+    var peakTokensPerSec: Double = 0
 
     var cacheTotal: Int64 { cacheRead + cacheWrite }
     var total: Int64 { input + output + cacheRead + cacheWrite }
     var totalInputContext: Int64 { input + cacheRead + cacheWrite }
 
-    /// Share of input context served from cache (0...1).
     var cacheHitRate: Double {
         let denom = totalInputContext
         return denom > 0 ? Double(cacheRead) / Double(denom) : 0
+    }
+
+    /// Weighted average output generation speed (tokens per second) across timed turns.
+    var avgTokensPerSec: Double? {
+        guard durationSeconds > 0, timedOutput > 0 else { return nil }
+        return Double(timedOutput) / durationSeconds
     }
 
     mutating func add(_ other: TokenBreakdown) {
@@ -183,6 +187,11 @@ struct TokenBreakdown: Codable, Hashable {
         sessions += other.sessions
         costUSD += other.costUSD
         cacheSavedUSD += other.cacheSavedUSD
+        timedOutput += other.timedOutput
+        durationSeconds += other.durationSeconds
+        if other.peakTokensPerSec > peakTokensPerSec {
+            peakTokensPerSec = other.peakTokensPerSec
+        }
     }
 }
 
@@ -197,6 +206,7 @@ struct AgentTokenSummary: Identifiable, Hashable {
     let agent: AgentKind
     let tokens: TokenBreakdown
     let models: [ModelTokenSummary]
+    let activeCount: Int
     var id: AgentKind { agent }
 }
 
@@ -208,15 +218,18 @@ struct TrendBucket: Identifiable, Hashable {
     let tokens: Int64
     let costUSD: Double
     let turns: Int
+    let avgTokensPerSec: Double
     let byAgentTokens: [AgentKind: Int64]
     let byAgentCost: [AgentKind: Double]
     let byAgentTurns: [AgentKind: Int]
+    let byAgentSpeed: [AgentKind: Double]
     var id: String { key }
 
     func value(for metric: TokenChartMetric) -> Double {
         switch metric {
         case .tokens: Double(tokens)
         case .cost: costUSD
+        case .speed: avgTokensPerSec
         case .turns: Double(turns)
         }
     }
@@ -225,6 +238,7 @@ struct TrendBucket: Identifiable, Hashable {
         switch metric {
         case .tokens: Double(byAgentTokens[agent] ?? 0)
         case .cost: byAgentCost[agent] ?? 0
+        case .speed: byAgentSpeed[agent] ?? 0
         case .turns: Double(byAgentTurns[agent] ?? 0)
         }
     }
@@ -236,12 +250,14 @@ struct HeatmapDay: Identifiable, Hashable {
     let tokens: Int64
     let costUSD: Double
     let turns: Int
+    let avgTokensPerSec: Double
     var id: String { dayKey }
 
     func value(for metric: TokenChartMetric) -> Double {
         switch metric {
         case .tokens: Double(tokens)
         case .cost: costUSD
+        case .speed: avgTokensPerSec
         case .turns: Double(turns)
         }
     }
@@ -253,6 +269,8 @@ struct SessionTokenSummary: Identifiable, Hashable {
     let label: String
     let primaryModel: String
     let lastActive: Date
+    let isActive: Bool
+    let latestTokensPerSec: Double?
     let tokens: TokenBreakdown
 }
 
@@ -263,6 +281,7 @@ struct AgentTokenReport {
     let agents: [AgentTokenSummary]
     let models: [ModelTokenSummary]
     let sessions: [SessionTokenSummary]
+    let activeSessions: [SessionTokenSummary]
     let trend: [TrendBucket]
     let heatmap: [HeatmapDay]
     let activeDays: Int
@@ -271,12 +290,18 @@ struct AgentTokenReport {
 
 /// Fast, incremental local log scanner for Antigravity, Claude Code, Codex, and Gemini CLI.
 enum AgentTokenScanner {
+    /// A session modified within this window is treated as actively running.
+    static let liveWindowSeconds: TimeInterval = 120
+
     struct CachedCounts: Codable, Hashable {
         var input: Int64 = 0
         var output: Int64 = 0
         var cacheRead: Int64 = 0
         var cacheWrite: Int64 = 0
         var requests: Int = 0
+        var timedOutput: Int64 = 0
+        var durationSeconds: Double = 0
+        var peakTokensPerSec: Double = 0
 
         mutating func add(input: Int64, output: Int64, cacheRead: Int64, cacheWrite: Int64, requests: Int = 1) {
             self.input += max(0, input)
@@ -284,6 +309,17 @@ enum AgentTokenScanner {
             self.cacheRead += max(0, cacheRead)
             self.cacheWrite += max(0, cacheWrite)
             self.requests += max(0, requests)
+        }
+
+        @discardableResult
+        mutating func recordSpeed(output: Int64, duration: Double) -> Double? {
+            guard output > 0, duration.isFinite, duration >= 0.25, duration <= 300 else { return nil }
+            let tps = Double(output) / duration
+            guard tps.isFinite, tps >= 1.0, tps <= 1200.0 else { return nil }
+            timedOutput += output
+            durationSeconds += duration
+            if tps > peakTokensPerSec { peakTokensPerSec = tps }
+            return tps
         }
     }
 
@@ -293,12 +329,14 @@ enum AgentTokenScanner {
         let agent: AgentKind
         let sessionKey: String
         let sessionLabel: String
+        let latestTokensPerSec: Double?
+        let latestTurnTimestamp: Double?
         /// hourKey ("yyyy-MM-dd-HH" in local time) -> modelName -> counts
         let hourlyByModel: [String: [String: CachedCounts]]
     }
 
     struct DiskCache: Codable {
-        var version: Int = 2
+        var version: Int = 3
         var files: [String: CachedFileSummary] = [:]
     }
 
@@ -342,7 +380,7 @@ enum AgentTokenScanner {
                 ],
                 antigravityRoots: agyRoots,
                 geminiRoots: [home.appendingPathComponent(".gemini/tmp")],
-                cacheURL: cacheDir.appendingPathComponent("agent-tokens-cache-v2.json")
+                cacheURL: cacheDir.appendingPathComponent("agent-tokens-cache-v3.json")
             )
         }
     }
@@ -354,6 +392,12 @@ enum AgentTokenScanner {
         let sessionLabel: String
         let mtime: Double
         let size: UInt64
+    }
+
+    struct ParsedFile {
+        var hourlyByModel: [String: [String: CachedCounts]] = [:]
+        var latestTokensPerSec: Double?
+        var latestTurnTimestamp: Double?
     }
 
     /// Scans all configured agent directories, reusing cached per-file summaries when (mtime, size) matches.
@@ -375,14 +419,16 @@ enum AgentTokenScanner {
                 results.append(cached)
                 continue
             }
-            let hourly = parseFile(candidate)
+            let parsed = parseFile(candidate)
             let summary = CachedFileSummary(
                 mtime: candidate.mtime,
                 size: candidate.size,
                 agent: candidate.agent,
                 sessionKey: candidate.sessionKey,
                 sessionLabel: candidate.sessionLabel,
-                hourlyByModel: hourly
+                latestTokensPerSec: parsed.latestTokensPerSec,
+                latestTurnTimestamp: parsed.latestTurnTimestamp,
+                hourlyByModel: parsed.hourlyByModel
             )
             nextFiles[path] = summary
             results.append(summary)
@@ -409,29 +455,33 @@ enum AgentTokenScanner {
             return dayKey(for: start, calendar: calendar)
         }
 
-        // Determine all agents that have any tokens in this period (before single-agent filter)
         var availableSet = Set<AgentKind>()
 
         var totalBreakdown = TokenBreakdown()
         var agentTotals: [AgentKind: TokenBreakdown] = [:]
         var agentModels: [AgentKind: [String: TokenBreakdown]] = [:]
         var agentSessions: [AgentKind: Set<String>] = [:]
+        var agentActiveCounts: [AgentKind: Int] = [:]
         var allSessions = Set<String>()
         var sessionEntries: [SessionTokenSummary] = []
+        var activeSessionEntries: [SessionTokenSummary] = []
 
         // Trend accumulators (hourKey for .today, dayKey for .week/.month/.all)
         var trendTokens: [String: [AgentKind: Int64]] = [:]
         var trendCost: [String: [AgentKind: Double]] = [:]
         var trendTurns: [String: [AgentKind: Int]] = [:]
+        var trendTimedOut: [String: [AgentKind: Int64]] = [:]
+        var trendDuration: [String: [AgentKind: Double]] = [:]
 
-        // Heatmap accumulators (always dayKey across full history for current filterAgent)
+        // Heatmap accumulators
         var heatmapTokens: [String: Int64] = [:]
         var heatmapCost: [String: Double] = [:]
         var heatmapTurns: [String: Int] = [:]
+        var heatmapTimedOut: [String: Int64] = [:]
+        var heatmapDuration: [String: Double] = [:]
         var activeDaysInPeriod = Set<String>()
 
         for file in summaries {
-            // Track availability across the selected period
             var fileHasInPeriod = false
             for (hKey, models) in file.hourlyByModel {
                 let dKey = String(hKey.prefix(10))
@@ -448,8 +498,14 @@ enum AgentTokenScanner {
 
             if let filterAgent, file.agent != filterAgent { continue }
 
+            let lastTS = max(file.mtime, file.latestTurnTimestamp ?? 0)
+            let lastDate = Date(timeIntervalSince1970: lastTS)
+            let isLive = now.timeIntervalSince(lastDate) <= liveWindowSeconds
+
             var filePeriodBreakdown = TokenBreakdown()
+            var fileAllBreakdown = TokenBreakdown()
             var fileModelTotals: [String: Int64] = [:]
+            var fileAllModelTotals: [String: Int64] = [:]
 
             for (hKey, models) in file.hourlyByModel {
                 let dKey = String(hKey.prefix(10))
@@ -463,15 +519,6 @@ enum AgentTokenScanner {
                         input: counts.input, output: counts.output,
                         cacheRead: counts.cacheRead, cacheWrite: counts.cacheWrite
                     )
-
-                    // Always feed heatmap (within current agent filter)
-                    heatmapTokens[dKey, default: 0] += rowTotal
-                    heatmapCost[dKey, default: 0] += cost
-                    heatmapTurns[dKey, default: 0] += counts.requests
-
-                    guard inPeriod else { continue }
-                    activeDaysInPeriod.insert(dKey)
-
                     let delta = TokenBreakdown(
                         input: counts.input,
                         output: counts.output,
@@ -480,8 +527,23 @@ enum AgentTokenScanner {
                         requests: counts.requests,
                         sessions: 0,
                         costUSD: cost,
-                        cacheSavedUSD: saved
+                        cacheSavedUSD: saved,
+                        timedOutput: counts.timedOutput,
+                        durationSeconds: counts.durationSeconds,
+                        peakTokensPerSec: counts.peakTokensPerSec
                     )
+                    fileAllBreakdown.add(delta)
+                    fileAllModelTotals[model, default: 0] += rowTotal
+
+                    heatmapTokens[dKey, default: 0] += rowTotal
+                    heatmapCost[dKey, default: 0] += cost
+                    heatmapTurns[dKey, default: 0] += counts.requests
+                    heatmapTimedOut[dKey, default: 0] += counts.timedOutput
+                    heatmapDuration[dKey, default: 0] += counts.durationSeconds
+
+                    guard inPeriod else { continue }
+                    activeDaysInPeriod.insert(dKey)
+
                     totalBreakdown.add(delta)
                     agentTotals[file.agent, default: TokenBreakdown()].add(delta)
                     agentModels[file.agent, default: [:]][model, default: TokenBreakdown()].add(delta)
@@ -492,11 +554,31 @@ enum AgentTokenScanner {
                     trendTokens[bucketKey, default: [:]][file.agent, default: 0] += rowTotal
                     trendCost[bucketKey, default: [:]][file.agent, default: 0] += cost
                     trendTurns[bucketKey, default: [:]][file.agent, default: 0] += counts.requests
+                    trendTimedOut[bucketKey, default: [:]][file.agent, default: 0] += counts.timedOutput
+                    trendDuration[bucketKey, default: [:]][file.agent, default: 0] += counts.durationSeconds
                 }
             }
 
+            let uniqueSession = "\(file.agent.rawValue):\(file.sessionKey)"
+
+            if isLive && fileAllBreakdown.total > 0 {
+                agentActiveCounts[file.agent, default: 0] += 1
+                var liveTokens = filePeriodBreakdown.total > 0 ? filePeriodBreakdown : fileAllBreakdown
+                liveTokens.sessions = 1
+                let liveModel = (fileModelTotals.max { $0.value < $1.value } ?? fileAllModelTotals.max { $0.value < $1.value })?.key ?? "unknown"
+                activeSessionEntries.append(SessionTokenSummary(
+                    id: uniqueSession,
+                    agent: file.agent,
+                    label: file.sessionLabel,
+                    primaryModel: liveModel,
+                    lastActive: lastDate,
+                    isActive: true,
+                    latestTokensPerSec: file.latestTokensPerSec ?? liveTokens.avgTokensPerSec,
+                    tokens: liveTokens
+                ))
+            }
+
             if filePeriodBreakdown.total > 0 {
-                let uniqueSession = "\(file.agent.rawValue):\(file.sessionKey)"
                 agentSessions[file.agent, default: []].insert(uniqueSession)
                 allSessions.insert(uniqueSession)
                 filePeriodBreakdown.sessions = 1
@@ -506,7 +588,9 @@ enum AgentTokenScanner {
                     agent: file.agent,
                     label: file.sessionLabel,
                     primaryModel: primaryModel,
-                    lastActive: Date(timeIntervalSince1970: file.mtime),
+                    lastActive: lastDate,
+                    isActive: isLive,
+                    latestTokensPerSec: file.latestTokensPerSec ?? filePeriodBreakdown.avgTokensPerSec,
                     tokens: filePeriodBreakdown
                 ))
             }
@@ -520,13 +604,34 @@ enum AgentTokenScanner {
             let models = (agentModels[agent] ?? [:])
                 .map { ModelTokenSummary(model: $0.key, agent: agent, tokens: $0.value) }
                 .sorted { $0.tokens.total > $1.tokens.total }
-            return AgentTokenSummary(agent: agent, tokens: breakdown, models: models)
+            return AgentTokenSummary(agent: agent, tokens: breakdown, models: models, activeCount: agentActiveCounts[agent] ?? 0)
         }.sorted { $0.tokens.total > $1.tokens.total }
 
         let allModels = agents.flatMap(\.models).sorted { $0.tokens.total > $1.tokens.total }
-        sessionEntries.sort { $0.lastActive > $1.lastActive }
+        sessionEntries.sort {
+            if $0.isActive != $1.isActive { return $0.isActive }
+            return $0.lastActive > $1.lastActive
+        }
+        activeSessionEntries.sort { $0.lastActive > $1.lastActive }
 
-        // Build Trend Buckets
+        func makeSpeedMap(key: String) -> (Double, [AgentKind: Double]) {
+            let outMap = trendTimedOut[key] ?? [:]
+            let durMap = trendDuration[key] ?? [:]
+            var byAgent: [AgentKind: Double] = [:]
+            var totOut: Int64 = 0
+            var totDur: Double = 0
+            for (agent, out) in outMap {
+                let d = durMap[agent] ?? 0
+                if d > 0 && out > 0 {
+                    byAgent[agent] = Double(out) / d
+                    totOut += out
+                    totDur += d
+                }
+            }
+            let overall = totDur > 0 && totOut > 0 ? Double(totOut) / totDur : 0
+            return (overall, byAgent)
+        }
+
         let trendBuckets: [TrendBucket]
         if period == .today {
             let todayKey = dayKey(for: todayStart, calendar: calendar)
@@ -536,6 +641,7 @@ enum AgentTokenScanner {
                 let tMap = trendTokens[hKey] ?? [:]
                 let cMap = trendCost[hKey] ?? [:]
                 let rMap = trendTurns[hKey] ?? [:]
+                let (avgSpeed, sMap) = makeSpeedMap(key: hKey)
                 return TrendBucket(
                     key: hKey,
                     label: String(format: "%02d", hour),
@@ -544,9 +650,11 @@ enum AgentTokenScanner {
                     tokens: tMap.values.reduce(0, +),
                     costUSD: cMap.values.reduce(0, +),
                     turns: rMap.values.reduce(0, +),
+                    avgTokensPerSec: avgSpeed,
                     byAgentTokens: tMap,
                     byAgentCost: cMap,
-                    byAgentTurns: rMap
+                    byAgentTurns: rMap,
+                    byAgentSpeed: sMap
                 )
             }
         } else {
@@ -557,6 +665,7 @@ enum AgentTokenScanner {
                 let tMap = trendTokens[dKey] ?? [:]
                 let cMap = trendCost[dKey] ?? [:]
                 let rMap = trendTurns[dKey] ?? [:]
+                let (avgSpeed, sMap) = makeSpeedMap(key: dKey)
                 return TrendBucket(
                     key: dKey,
                     label: shortDayLabel(date),
@@ -565,24 +674,29 @@ enum AgentTokenScanner {
                     tokens: tMap.values.reduce(0, +),
                     costUSD: cMap.values.reduce(0, +),
                     turns: rMap.values.reduce(0, +),
+                    avgTokensPerSec: avgSpeed,
                     byAgentTokens: tMap,
                     byAgentCost: cMap,
-                    byAgentTurns: rMap
+                    byAgentTurns: rMap,
+                    byAgentSpeed: sMap
                 )
             }
         }
 
-        // Build Heatmap (full 52 weeks = 364 days so wide windows render a true 1-year GitHub-style heatmap)
         let heatmapDaysCount = 364
         let heatmap: [HeatmapDay] = (0..<heatmapDaysCount).compactMap { offset -> HeatmapDay? in
             guard let date = calendar.date(byAdding: .day, value: -(heatmapDaysCount - 1 - offset), to: todayStart) else { return nil }
             let dKey = dayKey(for: date, calendar: calendar)
+            let hOut = heatmapTimedOut[dKey] ?? 0
+            let hDur = heatmapDuration[dKey] ?? 0
+            let hSpeed = hDur > 0 && hOut > 0 ? Double(hOut) / hDur : 0
             return HeatmapDay(
                 dayKey: dKey,
                 date: date,
                 tokens: heatmapTokens[dKey] ?? 0,
                 costUSD: heatmapCost[dKey] ?? 0,
-                turns: heatmapTurns[dKey] ?? 0
+                turns: heatmapTurns[dKey] ?? 0,
+                avgTokensPerSec: hSpeed
             )
         }
 
@@ -595,6 +709,7 @@ enum AgentTokenScanner {
             agents: agents,
             models: allModels,
             sessions: Array(sessionEntries.prefix(30)),
+            activeSessions: activeSessionEntries,
             trend: trendBuckets,
             heatmap: heatmap,
             activeDays: activeDaysInPeriod.count,
@@ -656,7 +771,6 @@ enum AgentTokenScanner {
         for rawRoot in sources.antigravityRoots where fm.fileExists(atPath: rawRoot.path) {
             let brainSub = rawRoot.appendingPathComponent("brain")
             let root = fm.fileExists(atPath: brainSub.path) ? brainSub : rawRoot
-            // Also handle direct single conversation folder selection
             let directTranscript = root.appendingPathComponent(".system_generated/logs/transcript.jsonl")
             if let (mtime, size) = fileInfo(directTranscript) {
                 let convId = root.lastPathComponent
@@ -713,34 +827,48 @@ enum AgentTokenScanner {
         return String(last)
     }
 
-    // MARK: - Per-Agent Parsers
+    // MARK: - Per-Agent Parsers (Tokens + Turn Speed)
 
-    private static func parseFile(_ file: CandidateFile) -> [String: [String: CachedCounts]] {
+    private static func parseFile(_ file: CandidateFile) -> ParsedFile {
         let fallbackHour = hourKey(for: Date(timeIntervalSince1970: file.mtime))
         switch file.agent {
         case .claude: return parseClaudeFile(file.url, fallbackHour: fallbackHour)
         case .codex: return parseCodexFile(file.url, fallbackHour: fallbackHour)
-        case .antigravity: return parseAntigravityFile(file.url, fallbackHour: fallbackHour)
+        case .antigravity: return parseAntigravityFile(file.url, fallbackHour: fallbackHour, fileMtime: file.mtime)
         case .gemini: return parseGeminiFile(file.url, fallbackHour: fallbackHour)
         }
     }
 
-    /// Claude Code JSONL: deduplicate streaming chunks by (message.id, requestId), keeping the final/largest output_tokens.
-    static func parseClaudeFile(_ url: URL, fallbackHour: String) -> [String: [String: CachedCounts]] {
+    /// Claude Code JSONL: deduplicates streaming chunks by (message.id, requestId) and measures turn speed from preceding user trigger -> final assistant chunk.
+    static func parseClaudeFile(_ url: URL, fallbackHour: String) -> ParsedFile {
         struct Entry {
-            let hour: String
-            let model: String
-            let input: Int64
-            let output: Int64
-            let cacheRead: Int64
-            let cacheWrite: Int64
+            var hour: String
+            var model: String
+            var input: Int64
+            var output: Int64
+            var cacheRead: Int64
+            var cacheWrite: Int64
+            var triggerTS: Double?
+            var endTS: Double?
         }
         var deduped: [String: Entry] = [:]
+        var dedupOrder: [String] = []
         var anonymous: [Entry] = []
+        var lastTriggerTS: Double?
+
         let needleUsage = Array("\"usage\"".utf8)
         let needleTokens = Array("input_tokens".utf8)
+        let needleUser = Array("\"type\":\"user\"".utf8)
+        let needleUserSpaced = Array("\"type\": \"user\"".utf8)
 
         streamLines(at: url) { lineData in
+            if containsBytes(lineData, needle: needleUser) || containsBytes(lineData, needle: needleUserSpaced) {
+                if let ts = extractTimestampFast(from: lineData) {
+                    lastTriggerTS = ts
+                }
+                return
+            }
+
             guard containsBytes(lineData, needle: needleUsage),
                   containsBytes(lineData, needle: needleTokens),
                   let root = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any],
@@ -754,68 +882,114 @@ enum AgentTokenScanner {
             guard input + output + cacheRead + cacheWrite > 0 else { return }
 
             let model = normalizeModel(msg["model"] as? String)
-            let hour = (root["timestamp"] as? String).flatMap { hourKeyFromISO8601($0) } ?? fallbackHour
-            let entry = Entry(hour: hour, model: model, input: input, output: output, cacheRead: cacheRead, cacheWrite: cacheWrite)
+            let ts = (root["timestamp"] as? String).flatMap(timestampFromISO8601)
+            let hour = ts.map { hourKey(for: Date(timeIntervalSince1970: $0)) } ?? fallbackHour
 
             let msgId = msg["id"] as? String
             let reqId = root["requestId"] as? String
             if let key = makeDedupKey(msgId, reqId) {
-                if let prev = deduped[key] {
-                    if entry.output >= prev.output { deduped[key] = entry }
+                if var prev = deduped[key] {
+                    if output >= prev.output {
+                        prev.input = input
+                        prev.output = output
+                        prev.cacheRead = cacheRead
+                        prev.cacheWrite = cacheWrite
+                        prev.hour = hour
+                        prev.model = model
+                    }
+                    if let ts, ts > (prev.endTS ?? 0) { prev.endTS = ts }
+                    deduped[key] = prev
                 } else {
-                    deduped[key] = entry
+                    dedupOrder.append(key)
+                    deduped[key] = Entry(
+                        hour: hour, model: model,
+                        input: input, output: output, cacheRead: cacheRead, cacheWrite: cacheWrite,
+                        triggerTS: lastTriggerTS, endTS: ts
+                    )
+                    lastTriggerTS = nil
                 }
             } else {
-                anonymous.append(entry)
+                anonymous.append(Entry(
+                    hour: hour, model: model,
+                    input: input, output: output, cacheRead: cacheRead, cacheWrite: cacheWrite,
+                    triggerTS: lastTriggerTS, endTS: ts
+                ))
+                lastTriggerTS = nil
             }
         }
 
-        var result: [String: [String: CachedCounts]] = [:]
-        for entry in deduped.values {
-            result[entry.hour, default: [:]][entry.model, default: CachedCounts()].add(
-                input: entry.input, output: entry.output, cacheRead: entry.cacheRead, cacheWrite: entry.cacheWrite
-            )
+        var out = ParsedFile()
+        func commit(_ entry: Entry) {
+            var counts = out.hourlyByModel[entry.hour]?[entry.model] ?? CachedCounts()
+            counts.add(input: entry.input, output: entry.output, cacheRead: entry.cacheRead, cacheWrite: entry.cacheWrite)
+            if let endTS = entry.endTS {
+                if endTS > (out.latestTurnTimestamp ?? 0) { out.latestTurnTimestamp = endTS }
+                if let startTS = entry.triggerTS,
+                   let tps = counts.recordSpeed(output: entry.output, duration: endTS - startTS) {
+                    out.latestTokensPerSec = tps
+                }
+            }
+            out.hourlyByModel[entry.hour, default: [:]][entry.model] = counts
         }
-        for entry in anonymous {
-            result[entry.hour, default: [:]][entry.model, default: CachedCounts()].add(
-                input: entry.input, output: entry.output, cacheRead: entry.cacheRead, cacheWrite: entry.cacheWrite
-            )
+        for key in dedupOrder {
+            if let entry = deduped[key] { commit(entry) }
         }
-        return result
+        for entry in anonymous { commit(entry) }
+        return out
     }
 
-    /// Codex JSONL: tracks `turn_context` model and computes exact deltas from cumulative `total_token_usage`.
-    static func parseCodexFile(_ url: URL, fallbackHour: String) -> [String: [String: CachedCounts]] {
-        var result: [String: [String: CachedCounts]] = [:]
+    /// Codex JSONL: tracks `turn_context` model, computes exact deltas from cumulative `total_token_usage`, and measures turn speed between consecutive turn events.
+    static func parseCodexFile(_ url: URL, fallbackHour: String) -> ParsedFile {
+        var out = ParsedFile()
         var currentModel = "codex"
         var prevInput: Int64 = 0
         var prevCached: Int64 = 0
         var prevCacheWrite: Int64 = 0
         var prevOutput: Int64 = 0
         var hasPrevious = false
+        var lastEventTS: Double?
 
         let needleToken = Array("\"token_count\"".utf8)
         let needleTurn = Array("\"turn_context\"".utf8)
+        let needleTaskStart = Array("\"task_started\"".utf8)
+        let needleUserMsg = Array("\"user_message\"".utf8)
+        let needleFnOut = Array("\"function_call_output\"".utf8)
 
         streamLines(at: url) { lineData in
             let isToken = containsBytes(lineData, needle: needleToken)
-            let isTurn = !isToken && containsBytes(lineData, needle: needleTurn)
-            guard isToken || isTurn,
-                  let root = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any] else { return }
-
-            let type = root["type"] as? String
-            if type == "turn_context", let payload = root["payload"] as? [String: Any],
-               let model = payload["model"] as? String, !model.isEmpty {
-                currentModel = normalizeModel(model)
+            if !isToken {
+                if containsBytes(lineData, needle: needleTurn),
+                   let root = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any],
+                   root["type"] as? String == "turn_context",
+                   let payload = root["payload"] as? [String: Any],
+                   let model = payload["model"] as? String, !model.isEmpty {
+                    currentModel = normalizeModel(model)
+                    if let ts = (root["timestamp"] as? String).flatMap(timestampFromISO8601) {
+                        lastEventTS = ts
+                    }
+                } else if containsBytes(lineData, needle: needleTaskStart)
+                            || containsBytes(lineData, needle: needleUserMsg)
+                            || containsBytes(lineData, needle: needleFnOut) {
+                    if let ts = extractTimestampFast(from: lineData) {
+                        lastEventTS = ts
+                    }
+                }
                 return
             }
 
-            guard type == "event_msg",
+            guard let root = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any],
+                  root["type"] as? String == "event_msg",
                   let payload = root["payload"] as? [String: Any],
                   payload["type"] as? String == "token_count",
                   let info = payload["info"] as? [String: Any] else { return }
 
-            let hour = (root["timestamp"] as? String).flatMap { hourKeyFromISO8601($0) } ?? fallbackHour
+            let ts = (root["timestamp"] as? String).flatMap(timestampFromISO8601)
+            let hour = ts.map { hourKey(for: Date(timeIntervalSince1970: $0)) } ?? fallbackHour
+
+            var dInput: Int64 = 0
+            var dCached: Int64 = 0
+            var dCacheWrite: Int64 = 0
+            var dOutput: Int64 = 0
 
             if let total = info["total_token_usage"] as? [String: Any] {
                 let curInput = int64(total["input_tokens"])
@@ -824,11 +998,6 @@ enum AgentTokenScanner {
                 let curOutput = int64(total["output_tokens"])
                 let curSum = curInput + curOutput
                 let prevSum = prevInput + prevOutput
-
-                var dInput: Int64 = 0
-                var dCached: Int64 = 0
-                var dCacheWrite: Int64 = 0
-                var dOutput: Int64 = 0
 
                 if !hasPrevious {
                     dInput = curInput
@@ -854,41 +1023,86 @@ enum AgentTokenScanner {
                 prevCached = curCached
                 prevCacheWrite = curCacheWrite
                 prevOutput = curOutput
-
-                let uncachedInput = max(0, dInput - dCached - dCacheWrite)
-                guard uncachedInput + dCached + dCacheWrite + dOutput > 0 else { return }
-                result[hour, default: [:]][currentModel, default: CachedCounts()].add(
-                    input: uncachedInput, output: dOutput, cacheRead: dCached, cacheWrite: dCacheWrite
-                )
             } else if let last = info["last_token_usage"] as? [String: Any] {
-                let dInput = int64(last["input_tokens"])
-                let dCached = int64(last["cached_input_tokens"])
-                let dCacheWrite = int64(last["cache_write_input_tokens"])
-                let dOutput = int64(last["output_tokens"])
-                let uncachedInput = max(0, dInput - dCached - dCacheWrite)
-                guard uncachedInput + dCached + dCacheWrite + dOutput > 0 else { return }
-                result[hour, default: [:]][currentModel, default: CachedCounts()].add(
-                    input: uncachedInput, output: dOutput, cacheRead: dCached, cacheWrite: dCacheWrite
-                )
+                dInput = int64(last["input_tokens"])
+                dCached = int64(last["cached_input_tokens"])
+                dCacheWrite = int64(last["cache_write_input_tokens"])
+                dOutput = int64(last["output_tokens"])
+            } else {
+                return
             }
+
+            let uncachedInput = max(0, dInput - dCached - dCacheWrite)
+            guard uncachedInput + dCached + dCacheWrite + dOutput > 0 else { return }
+
+            var counts = out.hourlyByModel[hour]?[currentModel] ?? CachedCounts()
+            counts.add(input: uncachedInput, output: dOutput, cacheRead: dCached, cacheWrite: dCacheWrite)
+            if let ts {
+                if ts > (out.latestTurnTimestamp ?? 0) { out.latestTurnTimestamp = ts }
+                if let prevTS = lastEventTS,
+                   let tps = counts.recordSpeed(output: dOutput, duration: ts - prevTS) {
+                    out.latestTokensPerSec = tps
+                }
+                lastEventTS = ts
+            }
+            out.hourlyByModel[hour, default: [:]][currentModel] = counts
         }
 
-        return result
+        return out
     }
 
-    /// Antigravity transcript.jsonl: `input_tokens` (uncached), `cache_read_tokens`, `output_tokens`, deduplicated by `step_index`.
-    static func parseAntigravityFile(_ url: URL, fallbackHour: String) -> [String: [String: CachedCounts]] {
-        var result: [String: [String: CachedCounts]] = [:]
+    /// Antigravity transcript.jsonl: `input_tokens`, `cache_read_tokens`, `output_tokens`, deduplicated by `step_index`, measuring turn speed from `PLANNER_RESPONSE` start -> next step start (or file mtime for the latest turn).
+    static func parseAntigravityFile(_ url: URL, fallbackHour: String, fileMtime: Double) -> ParsedFile {
+        var out = ParsedFile()
         var seenSteps = Set<Int>()
+        struct PendingTurn {
+            let hour: String
+            let model: String
+            let output: Int64
+            let startTS: Double
+        }
+        var pending: PendingTurn?
+
         let needleInput = Array("\"input_tokens\"".utf8)
         let needleOutput = Array("\"output_tokens\"".utf8)
+        let needleCreatedAt = Array("\"created_at\"".utf8)
+        let needleUserInput = Array("\"USER_INPUT\"".utf8)
 
         streamLines(at: url) { lineData in
-            guard containsBytes(lineData, needle: needleInput) || containsBytes(lineData, needle: needleOutput),
-                  let root = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any] else { return }
+            let hasTokens = containsBytes(lineData, needle: needleInput) || containsBytes(lineData, needle: needleOutput)
+            if !hasTokens {
+                if let p = pending, containsBytes(lineData, needle: needleCreatedAt),
+                   let nextTS = extractTimestampFast(from: lineData, key: "\"created_at\":\"") {
+                    let isUser = containsBytes(lineData, needle: needleUserInput)
+                    let dt = nextTS - p.startTS
+                    // For a non-user follow-up step (tool call / system step), dt is exact generation time;
+                    // for a user reply, only accept if short (<= 45s) so user thinking time isn't counted.
+                    if !isUser || dt <= 45 {
+                        var counts = out.hourlyByModel[p.hour]?[p.model] ?? CachedCounts()
+                        if let tps = counts.recordSpeed(output: p.output, duration: dt) {
+                            out.latestTokensPerSec = tps
+                        }
+                        out.hourlyByModel[p.hour, default: [:]][p.model] = counts
+                    }
+                    pending = nil
+                }
+                return
+            }
 
+            guard let root = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any] else { return }
             if let step = root["step_index"] as? Int {
                 if !seenSteps.insert(step).inserted { return }
+            }
+            let ts = (root["created_at"] as? String).flatMap(timestampFromISO8601)
+
+            // Close any previous pending turn using this step's start time
+            if let p = pending, let ts {
+                var counts = out.hourlyByModel[p.hour]?[p.model] ?? CachedCounts()
+                if let tps = counts.recordSpeed(output: p.output, duration: ts - p.startTS) {
+                    out.latestTokensPerSec = tps
+                }
+                out.hourlyByModel[p.hour, default: [:]][p.model] = counts
+                pending = nil
             }
             let input = int64(root["input_tokens"])
             let cacheRead = int64(root["cache_read_tokens"])
@@ -897,22 +1111,43 @@ enum AgentTokenScanner {
             guard input + cacheRead + cacheWrite + output > 0 else { return }
 
             let model = normalizeModel(root["model"] as? String ?? "antigravity")
-            let hour = (root["created_at"] as? String).flatMap { hourKeyFromISO8601($0) } ?? fallbackHour
-            result[hour, default: [:]][model, default: CachedCounts()].add(
+            let hour = ts.map { hourKey(for: Date(timeIntervalSince1970: $0)) } ?? fallbackHour
+            out.hourlyByModel[hour, default: [:]][model, default: CachedCounts()].add(
                 input: input, output: output, cacheRead: cacheRead, cacheWrite: cacheWrite
             )
+            if let ts {
+                if ts > (out.latestTurnTimestamp ?? 0) { out.latestTurnTimestamp = ts }
+                if output > 0 {
+                    pending = PendingTurn(hour: hour, model: model, output: output, startTS: ts)
+                }
+            }
         }
-        return result
+
+        // If the final model turn has no subsequent step yet, use file mtime for live speed estimation.
+        if let p = pending {
+            let dt = fileMtime - p.startTS
+            if dt >= 0.5 && dt <= 180 {
+                var counts = out.hourlyByModel[p.hour]?[p.model] ?? CachedCounts()
+                if let tps = counts.recordSpeed(output: p.output, duration: dt) {
+                    out.latestTokensPerSec = tps
+                }
+                out.hourlyByModel[p.hour, default: [:]][p.model] = counts
+            }
+        }
+        return out
     }
 
     /// Gemini CLI session-*.json: messages[].tokens { input, output, cached, thoughts, tool, total }.
-    static func parseGeminiFile(_ url: URL, fallbackHour: String) -> [String: [String: CachedCounts]] {
+    static func parseGeminiFile(_ url: URL, fallbackHour: String) -> ParsedFile {
+        var out = ParsedFile()
         guard let data = try? Data(contentsOf: url),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let messages = root["messages"] as? [[String: Any]] else { return [:] }
+              let messages = root["messages"] as? [[String: Any]] else { return out }
 
-        var result: [String: [String: CachedCounts]] = [:]
+        var prevTS: Double?
         for msg in messages {
+            let ts = (msg["timestamp"] as? String).flatMap(timestampFromISO8601)
+            defer { if let ts { prevTS = ts } }
             guard let tokens = msg["tokens"] as? [String: Any] else { continue }
             let rawInput = int64(tokens["input"])
             let cached = int64(tokens["cached"])
@@ -921,15 +1156,22 @@ enum AgentTokenScanner {
             guard uncachedInput + cached + output > 0 else { continue }
 
             let model = normalizeModel(msg["model"] as? String ?? "gemini")
-            let hour = (msg["timestamp"] as? String).flatMap { hourKeyFromISO8601($0) } ?? fallbackHour
-            result[hour, default: [:]][model, default: CachedCounts()].add(
-                input: uncachedInput, output: output, cacheRead: cached, cacheWrite: 0
-            )
+            let hour = ts.map { hourKey(for: Date(timeIntervalSince1970: $0)) } ?? fallbackHour
+            var counts = out.hourlyByModel[hour]?[model] ?? CachedCounts()
+            counts.add(input: uncachedInput, output: output, cacheRead: cached, cacheWrite: 0)
+            if let ts {
+                if ts > (out.latestTurnTimestamp ?? 0) { out.latestTurnTimestamp = ts }
+                if let start = prevTS,
+                   let tps = counts.recordSpeed(output: output, duration: ts - start) {
+                    out.latestTokensPerSec = tps
+                }
+            }
+            out.hourlyByModel[hour, default: [:]][model] = counts
         }
-        return result
+        return out
     }
 
-    // MARK: - Streaming & Helpers
+    // MARK: - Streaming & Fast Byte Helpers
 
     private static func streamLines(at url: URL, maxLineBytes: Int = 8 * 1024 * 1024, onLine: (Data) -> Void) {
         let fd = open(url.path, O_RDONLY)
@@ -993,6 +1235,28 @@ enum AgentTokenScanner {
         }
     }
 
+    /// Extracts an ISO-8601 timestamp directly from raw JSONL bytes without allocating a JSON object.
+    private static func extractTimestampFast(from data: Data, key: String = "\"timestamp\":\"") -> Double? {
+        let needle = Array(key.utf8)
+        guard data.count >= needle.count + 19 else { return nil }
+        return data.withUnsafeBytes { raw -> Double? in
+            guard let base = raw.baseAddress else { return nil }
+            let hit = needle.withUnsafeBytes { np in
+                memmem(base, data.count, np.baseAddress, needle.count)
+            }
+            guard let hit else { return nil }
+            let valueStart = base.distance(to: UnsafeRawPointer(hit)) + needle.count
+            guard valueStart >= needle.count, valueStart + 19 <= data.count else { return nil }
+            let ptr = base.assumingMemoryBound(to: UInt8.self).advanced(by: valueStart)
+            let maxLen = min(35, data.count - valueStart)
+            var len = 0
+            while len < maxLen && ptr[len] != UInt8(ascii: "\"") { len += 1 }
+            guard len >= 19 else { return nil }
+            let slice = UnsafeBufferPointer(start: ptr, count: len)
+            return timestampFromISO8601Bytes(slice)
+        }
+    }
+
     private static func int64(_ value: Any?) -> Int64 {
         if let n = value as? Int64 { return max(0, n) }
         if let n = value as? Int { return max(0, Int64(n)) }
@@ -1014,10 +1278,15 @@ enum AgentTokenScanner {
         return raw
     }
 
-    /// Fast UTC ISO-8601 timestamp -> local "yyyy-MM-dd-HH" key.
-    static func hourKeyFromISO8601(_ text: String, calendar: Calendar = .current) -> String? {
+    /// Fast UTC ISO-8601 parser supporting fractional seconds (e.g. "2026-12-08T17:31:46.123Z").
+    static func timestampFromISO8601(_ text: String) -> Double? {
         let bytes = Array(text.utf8)
-        guard bytes.count >= 19,
+        return bytes.withUnsafeBufferPointer { timestampFromISO8601Bytes($0) }
+    }
+
+    private static func timestampFromISO8601Bytes(_ bytes: UnsafeBufferPointer<UInt8>) -> Double? {
+        let count = bytes.count
+        guard count >= 19,
               bytes[4] == UInt8(ascii: "-"), bytes[7] == UInt8(ascii: "-"),
               bytes[10] == UInt8(ascii: "T") || bytes[10] == UInt8(ascii: " "),
               bytes[13] == UInt8(ascii: ":"), bytes[16] == UInt8(ascii: ":") else { return nil }
@@ -1039,18 +1308,24 @@ enum AgentTokenScanner {
               let minute = parseInt(14, 2), (0...59).contains(minute),
               let second = parseInt(17, 2), (0...60).contains(second) else { return nil }
 
+        var fractional = 0.0
         var tzOffsetSeconds = 0
         var i = 19
-        if i < bytes.count && bytes[i] == UInt8(ascii: ".") {
+        if i < count && bytes[i] == UInt8(ascii: ".") {
             i += 1
-            while i < bytes.count && bytes[i] >= UInt8(ascii: "0") && bytes[i] <= UInt8(ascii: "9") { i += 1 }
+            var scale = 0.1
+            while i < count && bytes[i] >= UInt8(ascii: "0") && bytes[i] <= UInt8(ascii: "9") {
+                fractional += Double(bytes[i] - UInt8(ascii: "0")) * scale
+                scale *= 0.1
+                i += 1
+            }
         }
-        if i < bytes.count {
+        if i < count {
             if bytes[i] == UInt8(ascii: "Z") || bytes[i] == UInt8(ascii: "z") {
                 tzOffsetSeconds = 0
             } else if bytes[i] == UInt8(ascii: "+") || bytes[i] == UInt8(ascii: "-") {
                 let sign = bytes[i] == UInt8(ascii: "+") ? 1 : -1
-                if i + 6 <= bytes.count, bytes[i + 3] == UInt8(ascii: ":"),
+                if i + 6 <= count, bytes[i + 3] == UInt8(ascii: ":"),
                    let th = parseInt(i + 1, 2), let tm = parseInt(i + 4, 2) {
                     tzOffsetSeconds = sign * (th * 3600 + tm * 60)
                 }
@@ -1064,8 +1339,12 @@ enum AgentTokenScanner {
         tmStruct.tm_hour = Int32(hour)
         tmStruct.tm_min = Int32(minute)
         tmStruct.tm_sec = Int32(second)
-        let utcSeconds = TimeInterval(timegm(&tmStruct)) - TimeInterval(tzOffsetSeconds)
-        return hourKey(for: Date(timeIntervalSince1970: utcSeconds), calendar: calendar)
+        return TimeInterval(timegm(&tmStruct)) + fractional - TimeInterval(tzOffsetSeconds)
+    }
+
+    static func hourKeyFromISO8601(_ text: String, calendar: Calendar = .current) -> String? {
+        guard let ts = timestampFromISO8601(text) else { return nil }
+        return hourKey(for: Date(timeIntervalSince1970: ts), calendar: calendar)
     }
 
     static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
@@ -1086,7 +1365,7 @@ enum AgentTokenScanner {
     private static func loadCache(_ url: URL?) -> DiskCache {
         guard let url, let data = try? Data(contentsOf: url),
               let cache = try? JSONDecoder().decode(DiskCache.self, from: data),
-              cache.version == 2 else { return DiskCache() }
+              cache.version == 3 else { return DiskCache() }
         return cache
     }
 
@@ -1157,7 +1436,6 @@ final class AgentTokenFolderAccess {
             let label = Self.folderDisplayName(for: url)
             var current = folders
             let entry = GrantedTokenFolder(id: UUID().uuidString, agent: agent, displayName: label, bookmarkData: bookmark)
-            // Replace duplicate same-agent same-folder grant cleanly
             current.removeAll { $0.agent == agent && $0.displayName == label }
             current.append(entry)
             save(current)
@@ -1177,7 +1455,6 @@ final class AgentTokenFolderAccess {
         defaults.removeObject(forKey: storageKey)
     }
 
-    /// Resolves all user-granted security-scoped bookmarks and scans only those directories.
     func scanGrantedFolders() -> [AgentTokenScanner.CachedFileSummary] {
         let grants = folders
         guard !grants.isEmpty else { return [] }
@@ -1207,7 +1484,7 @@ final class AgentTokenFolderAccess {
         defer { scopedURLs.forEach { $0.stopAccessingSecurityScopedResource() } }
 
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        let cacheURL = appSupport?.appendingPathComponent("MonitorX/agent-tokens-cache-v2.json")
+        let cacheURL = appSupport?.appendingPathComponent("MonitorX/agent-tokens-cache-v3.json")
         let sources = AgentTokenScanner.Sources(
             claudeRoots: claude,
             codexRoots: codex,
@@ -1232,16 +1509,16 @@ enum AgentTokenDemoData {
         let todayStart = calendar.startOfDay(for: now)
         var list: [AgentTokenScanner.CachedFileSummary] = []
 
-        let specs: [(AgentKind, String, String, Int64, Int64, Int64, Int64)] = [
-            (.antigravity, "MonitorX", "gemini-4-neon-high", 680_000, 92_000, 7_400_000, 0),
-            (.claude, "api-server", "claude-opus-5-5", 120_000, 84_000, 5_600_000, 420_000),
-            (.codex, "web-client", "gpt-6.2-sol", 340_000, 48_000, 3_900_000, 0),
-            (.gemini, "cli-tools", "gemini-3-flash-preview", 210_000, 34_000, 820_000, 0),
+        // (agent, label, model, in, out, cacheRead, cacheWrite, baseTokPerSec, activeSecondsAgo)
+        let specs: [(AgentKind, String, String, Int64, Int64, Int64, Int64, Double, Double)] = [
+            (.antigravity, "MonitorX", "gemini-4-neon-high", 680_000, 92_000, 7_400_000, 0, 68.4, 12),
+            (.claude, "api-server", "claude-opus-5-5", 120_000, 84_000, 5_600_000, 420_000, 79.2, 35),
+            (.codex, "web-client", "gpt-6.2-sol", 340_000, 48_000, 3_900_000, 0, 42.5, 2400),
+            (.gemini, "cli-tools", "gemini-3-flash-preview", 210_000, 34_000, 820_000, 0, 96.0, 5400),
         ]
 
         for (sIdx, spec) in specs.enumerated() {
             var hourly: [String: [String: AgentTokenScanner.CachedCounts]] = [:]
-            // Populate active days across recent 90 days for realistic trend + heatmap
             for dayOffset in 0..<90 {
                 let hash = (dayOffset * 37 + sIdx * 13) % 11
                 if dayOffset > 6 && hash < 4 { continue }
@@ -1252,22 +1529,30 @@ enum AgentTokenDemoData {
                     if hDate > now { continue }
                     let key = AgentTokenScanner.hourKey(for: hDate, calendar: calendar)
                     let scale = Double((dayOffset + hr + sIdx) % 4 + 1) * 0.45
+                    let outTok = Int64(Double(spec.4) * scale)
+                    let speedJitter = spec.7 * (0.88 + Double((dayOffset + hr) % 5) * 0.06)
                     let counts = AgentTokenScanner.CachedCounts(
                         input: Int64(Double(spec.3) * scale),
-                        output: Int64(Double(spec.4) * scale),
+                        output: outTok,
                         cacheRead: Int64(Double(spec.5) * scale),
                         cacheWrite: Int64(Double(spec.6) * scale),
-                        requests: max(2, Int(8 * scale))
+                        requests: max(2, Int(8 * scale)),
+                        timedOutput: outTok,
+                        durationSeconds: Double(outTok) / max(1, speedJitter),
+                        peakTokensPerSec: speedJitter * 1.18
                     )
                     hourly[key, default: [:]][spec.2] = counts
                 }
             }
+            let ts = now.timeIntervalSince1970 - spec.8
             list.append(AgentTokenScanner.CachedFileSummary(
-                mtime: now.timeIntervalSince1970 - Double(sIdx * 1800),
+                mtime: ts,
                 size: 4096,
                 agent: spec.0,
                 sessionKey: "demo-\(spec.0.rawValue)",
                 sessionLabel: spec.1,
+                latestTokensPerSec: spec.7,
+                latestTurnTimestamp: ts,
                 hourlyByModel: hourly
             ))
         }
@@ -1293,8 +1578,8 @@ final class AgentTokenMonitor {
         didSet { UserDefaults.standard.set(currency.rawValue, forKey: "tokenCurrency") }
     }
 
-    var report = AgentTokenReport(period: .week, filterAgent: nil, total: TokenBreakdown(), agents: [], models: [], sessions: [], trend: [], heatmap: [], activeDays: 0, availableAgents: [])
-    var todayReport = AgentTokenReport(period: .today, filterAgent: nil, total: TokenBreakdown(), agents: [], models: [], sessions: [], trend: [], heatmap: [], activeDays: 0, availableAgents: [])
+    var report = AgentTokenReport(period: .week, filterAgent: nil, total: TokenBreakdown(), agents: [], models: [], sessions: [], activeSessions: [], trend: [], heatmap: [], activeDays: 0, availableAgents: [])
+    var todayReport = AgentTokenReport(period: .today, filterAgent: nil, total: TokenBreakdown(), agents: [], models: [], sessions: [], activeSessions: [], trend: [], heatmap: [], activeDays: 0, availableAgents: [])
     var updatedAt: Date?
     var isScanning = false
 
@@ -1308,6 +1593,7 @@ final class AgentTokenMonitor {
     @ObservationIgnored private var summaries: [AgentTokenScanner.CachedFileSummary] = []
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var enabled = false
+    @ObservationIgnored private var livePolling = false
     @ObservationIgnored private var lastScan = Date.distantPast
 
     init() {
@@ -1378,17 +1664,32 @@ final class AgentTokenMonitor {
     func setEnabled(_ on: Bool) {
         guard enabled != on else { return }
         enabled = on
+        rescheduleTimer()
+        if on { refresh(force: summaries.isEmpty) }
+    }
+
+    /// Speeds up incremental refresh to every 3s while the Tokens tab is visible so active sessions update tok/s live.
+    func setLivePolling(_ active: Bool) {
+        guard livePolling != active else { return }
+        livePolling = active
+        rescheduleTimer()
+        if active { refresh(force: true) }
+    }
+
+    private func rescheduleTimer() {
         timer?.invalidate()
         timer = nil
-        if on {
-            refresh(force: summaries.isEmpty)
-            timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-                self?.refresh(force: false)
-            }
+        guard enabled || livePolling else { return }
+        let interval: TimeInterval = livePolling ? 3 : 60
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            self?.refresh(force: false)
         }
     }
 
-    func shutdown() { setEnabled(false) }
+    func shutdown() {
+        livePolling = false
+        setEnabled(false)
+    }
 
     func refresh(force: Bool = true) {
         #if APPSTORE
@@ -1402,7 +1703,8 @@ final class AgentTokenMonitor {
         }
         #endif
         guard !isScanning else { return }
-        guard force || Date().timeIntervalSince(lastScan) >= 30 else { return }
+        let minCooldown: TimeInterval = livePolling ? 2.5 : 30
+        guard force || Date().timeIntervalSince(lastScan) >= minCooldown else { return }
         isScanning = true
         lastScan = Date()
         DispatchQueue.global(qos: .utility).async { [weak self] in

@@ -387,6 +387,10 @@ private struct SettingsMenu: View {
                 Toggle(L("Codex Usage"), isOn: $s.showCodexInMenuBar)
                 Toggle(L("Claude Usage"), isOn: $s.showClaudeInMenuBar)
                 Toggle(L("Antigravity Usage"), isOn: $s.showAntigravityInMenuBar)
+                Picker(selection: $s.quotaDisplayMode) {
+                    Text(L("Remaining")).tag(QuotaDisplayMode.remaining)
+                    Text(L("Used")).tag(QuotaDisplayMode.used)
+                } label: { Text(L("Quota Display")) }
                 if Edition.hasSensors {
                     Toggle(L("CPU Temperature"), isOn: $s.showTemperature)
                     if hasFans || s.showFan {   // fanless Macs have nothing to show

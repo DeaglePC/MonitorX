@@ -287,7 +287,6 @@
 "Cache Hit" = "Cache-hit";
 "Cache Hit %@" = "Cache-hit %@";
 "Cache %@" = "Cache %@";
-"Activity" = "Activiteit";
 "%1$@ turns · %2$@d active" = "%1$@ beurten · %2$@d actief";
 "Activity Heatmap" = "Activiteitsheatmap";
 "Hourly Usage" = "Gebruik per uur";
@@ -316,3 +315,14 @@
 "Preview demo data" = "Demogegevens bekijken";
 "Select a local log folder for Antigravity, Claude Code, Codex, or Gemini CLI. Only token counts are read locally." = "Selecteer een lokale logmap voor Antigravity, Claude Code, Codex of Gemini CLI. Alleen tokentellingen worden lokaal gelezen.";
 "Showing demo data" = "Demogegevens worden getoond";
+"Quota Display" = "Quotumweergave";
+"Remaining" = "Resterend";
+"Speed" = "Snelheid";
+"Reply Speed" = "Antwoordsnelheid";
+"Peak %@" = "Piek %@";
+"Avg %@" = "Gem. %@";
+"Running Now" = "Actief";
+"Live · 3s" = "Live · 3s";
+"Running (%@)" = "Actief (%@)";
+"No active sessions right now" = "Geen actieve sessies op dit moment";
+"LIVE" = "LIVE";

@@ -287,7 +287,6 @@
 "Cache Hit" = "Tỷ lệ đệm";
 "Cache Hit %@" = "Đệm %@";
 "Cache %@" = "Đệm %@";
-"Activity" = "Hoạt động";
 "%1$@ turns · %2$@d active" = "%1$@ lượt · %2$@ ngày";
 "Activity Heatmap" = "Bản đồ nhiệt";
 "Hourly Usage" = "Theo giờ";
@@ -316,3 +315,14 @@
 "Preview demo data" = "Xem dữ liệu mẫu";
 "Select a local log folder for Antigravity, Claude Code, Codex, or Gemini CLI. Only token counts are read locally." = "Chọn thư mục nhật ký cục bộ cho Antigravity, Claude Code, Codex hoặc Gemini CLI. Chỉ số lượng token được đọc tại máy.";
 "Showing demo data" = "Đang hiển thị dữ liệu mẫu";
+"Quota Display" = "Hiển thị hạn mức";
+"Remaining" = "Còn lại";
+"Speed" = "Tốc độ";
+"Reply Speed" = "Tốc độ phản hồi";
+"Peak %@" = "Đỉnh %@";
+"Avg %@" = "TB %@";
+"Running Now" = "Đang chạy";
+"Live · 3s" = "Trực tiếp · 3s";
+"Running (%@)" = "Đang chạy (%@)";
+"No active sessions right now" = "Hiện không có phiên nào đang chạy";
+"LIVE" = "LIVE";

@@ -287,7 +287,6 @@
 "Cache Hit" = "कैश हिट";
 "Cache Hit %@" = "कैश हिट %@";
 "Cache %@" = "कैश %@";
-"Activity" = "गतिविधि";
 "%1$@ turns · %2$@d active" = "%1$@ चरण · %2$@ दिन सक्रिय";
 "Activity Heatmap" = "गतिविधि हीटमैप";
 "Hourly Usage" = "प्रति घंटा उपयोग";
@@ -316,3 +315,14 @@
 "Preview demo data" = "डेमो डेटा देखें";
 "Select a local log folder for Antigravity, Claude Code, Codex, or Gemini CLI. Only token counts are read locally." = "Antigravity, Claude Code, Codex या Gemini CLI का स्थानीय लॉग फ़ोल्डर चुनें। केवल टोकन संख्या स्थानीय रूप से पढ़ी जाती है।";
 "Showing demo data" = "डेमो डेटा दिखाया जा रहा है";
+"Quota Display" = "कोटा प्रदर्शन";
+"Remaining" = "शेष";
+"Speed" = "गति";
+"Reply Speed" = "उत्तर गति";
+"Peak %@" = "शिखर %@";
+"Avg %@" = "औसत %@";
+"Running Now" = "अभी चल रहे हैं";
+"Live · 3s" = "लाइव · 3से";
+"Running (%@)" = "सक्रिय (%@)";
+"No active sessions right now" = "अभी कोई सक्रिय सत्र नहीं है";
+"LIVE" = "LIVE";

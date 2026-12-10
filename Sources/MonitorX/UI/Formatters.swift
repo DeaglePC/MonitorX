@@ -83,4 +83,12 @@ enum Fmt {
         }
         return "\(Int64(value))"
     }
+
+    /// Output token generation speed: "64.2 tok/s", "142 tok/s", "—".
+    static func tokenSpeed(_ tps: Double?) -> String {
+        guard let tps, tps.isFinite, tps > 0 else { return "—" }
+        if tps >= 100 { return String(format: "%.0f tok/s", tps) }
+        if tps >= 10 { return String(format: "%.1f tok/s", tps) }
+        return String(format: "%.2f tok/s", tps)
+    }
 }

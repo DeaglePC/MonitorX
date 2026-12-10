@@ -18,6 +18,7 @@ struct TokensView: View {
     }
 
     @State private var detailTab: DetailTab = .agents
+    @State private var showRunningOnly = false
     @State private var expandedAgents: Set<AgentKind> = []
     @State private var hoveredTrendKey: String?
     @State private var hoveredHeatmapKey: String?
@@ -38,6 +39,10 @@ struct TokensView: View {
                 }
                 #endif
 
+                if !report.activeSessions.isEmpty {
+                    liveRunningCard(report.activeSessions)
+                }
+
                 if report.total.total == 0 {
                     emptyState
                 } else {
@@ -54,7 +59,10 @@ struct TokensView: View {
             .padding(.bottom, 12)
         }
         .onAppear {
-            if monitor.updatedAt == nil { monitor.refresh(force: true) }
+            if !isSnapshot { monitor.setLivePolling(true) }
+        }
+        .onDisappear {
+            if !isSnapshot { monitor.setLivePolling(false) }
         }
     }
 
@@ -370,13 +378,86 @@ struct TokensView: View {
             )
 
             kpiCard(
-                title: L("Activity"),
-                symbol: "bubble.left.and.bubble.right.fill",
+                title: L("Reply Speed"),
+                symbol: "gauge.with.needle.fill",
                 tint: Theme.disk,
-                value: "\(report.total.sessions)",
-                caption: L("%1$@ turns · %2$@d active", "\(report.total.requests)", "\(report.activeDays)")
+                value: Fmt.tokenSpeed(report.total.avgTokensPerSec),
+                caption: report.total.peakTokensPerSec > 0
+                    ? L("Peak %@", Fmt.tokenSpeed(report.total.peakTokensPerSec))
+                    : L("%1$@ turns · %2$@d active", "\(report.total.requests)", "\(report.activeDays)")
             )
         }
+    }
+
+    // MARK: - Live Running Sessions Strip
+
+    private func liveRunningCard(_ active: [SessionTokenSummary]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(Theme.down)
+                    .frame(width: 7, height: 7)
+                    .shadow(color: Theme.down.opacity(0.6), radius: 4)
+                Text(L("Running Now"))
+                    .font(.system(size: 12.5, weight: .semibold))
+                Text("\(active.count)")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(Theme.down)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(Theme.down.opacity(0.16), in: .capsule)
+                Spacer()
+                Text(L("Live · 3s"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(spacing: 6) {
+                ForEach(active.prefix(5)) { session in
+                    HStack(spacing: 8) {
+                        ProviderLogo(provider: session.agent.logo, size: 15)
+                        VStack(alignment: .leading, spacing: 1.5) {
+                            HStack(spacing: 5) {
+                                Text(session.label)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Text(session.primaryModel)
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(Color.primary.opacity(0.06), in: .capsule)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            Text("\(Fmt.tokens(session.tokens.total)) · \(L("%@ turns", "\(session.tokens.requests)"))")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                        Spacer(minLength: 6)
+                        VStack(alignment: .trailing, spacing: 1.5) {
+                            Text(Fmt.tokenSpeed(session.latestTokensPerSec ?? session.tokens.avgTokensPerSec))
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundStyle(Theme.disk)
+                                .monospacedDigit()
+                            if let avg = session.tokens.avgTokensPerSec {
+                                Text(L("Avg %@", Fmt.tokenSpeed(avg)))
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                        }
+                    }
+                    .padding(.vertical, 5)
+                    .padding(.horizontal, 8)
+                    .background(Color.primary.opacity(0.04), in: .rect(cornerRadius: 10, style: .continuous))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(radius: 18, padding: 12, tint: Theme.down)
     }
 
     private func kpiCard(title: String, symbol: String, tint: Color, value: String, caption: String, ring: Double? = nil) -> some View {
@@ -468,9 +549,17 @@ struct TokensView: View {
                 if let b = activeBucket {
                     Text(b.fullLabel).font(.system(size: 10.5, weight: .semibold)).monospacedDigit()
                     Text("·").foregroundStyle(.tertiary)
-                    Text(Fmt.tokens(b.tokens)).font(.system(size: 10.5, weight: .bold)).monospacedDigit()
-                    Text(cur.format(b.costUSD)).font(.system(size: 10.5)).foregroundStyle(Theme.down).monospacedDigit()
-                    Text(L("%@ turns", "\(b.turns)")).font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit()
+                    if metric == .speed {
+                        Text(Fmt.tokenSpeed(b.avgTokensPerSec > 0 ? b.avgTokensPerSec : nil))
+                            .font(.system(size: 10.5, weight: .bold)).foregroundStyle(Theme.disk).monospacedDigit()
+                        Text(Fmt.tokens(b.tokens)).font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit()
+                    } else {
+                        Text(Fmt.tokens(b.tokens)).font(.system(size: 10.5, weight: .bold)).monospacedDigit()
+                        Text(cur.format(b.costUSD)).font(.system(size: 10.5)).foregroundStyle(Theme.down).monospacedDigit()
+                        if b.avgTokensPerSec > 0 {
+                            Text(Fmt.tokenSpeed(b.avgTokensPerSec)).font(.system(size: 10)).foregroundStyle(Theme.disk).monospacedDigit()
+                        }
+                    }
                 } else {
                     Text(L("Peak: %@", formatMetric(hasValues ? peak : 0, metric: metric)))
                         .font(.system(size: 10.5))
@@ -505,6 +594,10 @@ struct TokensView: View {
                                     RoundedRectangle(cornerRadius: 2, style: .continuous)
                                         .fill(Color.primary.opacity(hovered ? 0.20 : 0.07))
                                         .frame(height: 2)
+                                } else if metric == .speed {
+                                    RoundedRectangle(cornerRadius: buckets.count > 20 ? 2.5 : 4, style: .continuous)
+                                        .fill((monitor.selectedAgent?.accent ?? Theme.disk).opacity(hoveredTrendKey == nil || hovered ? 1.0 : 0.45))
+                                        .frame(height: h)
                                 } else {
                                     VStack(spacing: 0) {
                                         ForEach(AgentKind.allCases) { agent in
@@ -619,7 +712,9 @@ struct TokensView: View {
                     Text("·").foregroundStyle(.tertiary)
                     Text(Fmt.tokens(d.tokens)).font(.system(size: 10.5, weight: .bold)).monospacedDigit()
                     Text(cur.format(d.costUSD)).font(.system(size: 10.5)).foregroundStyle(Theme.down).monospacedDigit()
-                    Text(L("%@ turns", "\(d.turns)")).font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit()
+                    if d.avgTokensPerSec > 0 {
+                        Text(Fmt.tokenSpeed(d.avgTokensPerSec)).font(.system(size: 10)).foregroundStyle(Theme.disk).monospacedDigit()
+                    }
                 } else {
                     Text(L("%1$@ active days in last %2$@ weeks", "\(activeCount)", "\(weeks.count)"))
                         .font(.system(size: 10.5))
@@ -754,10 +849,19 @@ struct TokensView: View {
 
                 Spacer()
 
-                Text(detailCountLabel(report))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+                if detailTab == .sessions && !isSnapshot {
+                    HStack(spacing: 2) {
+                        sessionScopeButton(title: L("All"), runningOnly: false)
+                        sessionScopeButton(title: L("Running (%@)", "\(report.activeSessions.count)"), runningOnly: true)
+                    }
+                    .padding(2)
+                    .background(Color.primary.opacity(0.05), in: .capsule)
+                } else {
+                    Text(detailCountLabel(report))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
             }
 
             switch detailTab {
@@ -774,15 +878,41 @@ struct TokensView: View {
                     }
                 }
             case .sessions:
-                VStack(spacing: 7) {
-                    ForEach(report.sessions.prefix(20)) { session in
-                        sessionDetailRow(session)
+                let list = showRunningOnly ? report.activeSessions : report.sessions
+                if list.isEmpty {
+                    Text(showRunningOnly ? L("No active sessions right now") : L("No token data for this period"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 14)
+                } else {
+                    VStack(spacing: 7) {
+                        ForEach(list.prefix(20)) { session in
+                            sessionDetailRow(session)
+                        }
                     }
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard()
+    }
+
+    private func sessionScopeButton(title: String, runningOnly: Bool) -> some View {
+        let selected = showRunningOnly == runningOnly
+        return Button {
+            withAnimation(.snappy(duration: 0.18)) { showRunningOnly = runningOnly }
+        } label: {
+            Text(title)
+                .font(.system(size: 10, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? .primary : .secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2.5)
+                .background {
+                    if selected { Capsule().fill(Color.primary.opacity(0.12)) }
+                }
+        }
+        .buttonStyle(.plain)
     }
 
     private func detailCountLabel(_ report: AgentTokenReport) -> String {
@@ -811,9 +941,27 @@ struct TokensView: View {
                     HStack(spacing: 8) {
                         ProviderLogo(provider: item.agent.logo, size: 17)
                         Text(item.agent.displayName).font(.system(size: 13, weight: .semibold))
-                        Text(L("%@ sessions", "\(item.tokens.sessions)"))
-                            .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        if item.activeCount > 0 {
+                            HStack(spacing: 3) {
+                                Circle().fill(Theme.down).frame(width: 5, height: 5)
+                                Text("\(item.activeCount)")
+                            }
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(Theme.down)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Theme.down.opacity(0.15), in: .capsule)
+                        } else {
+                            Text(L("%@ sessions", "\(item.tokens.sessions)"))
+                                .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        }
                         Spacer(minLength: 4)
+                        if let tps = item.tokens.avgTokensPerSec {
+                            Text(Fmt.tokenSpeed(tps))
+                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Theme.disk)
+                                .monospacedDigit()
+                        }
                         Text(cur.format(item.tokens.costUSD))
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .foregroundStyle(Theme.down)
@@ -870,6 +1018,12 @@ struct TokensView: View {
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                                 Spacer(minLength: 6)
+                                if let tps = model.tokens.avgTokensPerSec {
+                                    Text(Fmt.tokenSpeed(tps))
+                                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                                        .foregroundStyle(Theme.disk)
+                                        .monospacedDigit()
+                                }
                                 Text(cur.format(model.tokens.costUSD))
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(Theme.down)
@@ -908,6 +1062,12 @@ struct TokensView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 6)
+                if let tps = model.tokens.avgTokensPerSec {
+                    Text(Fmt.tokenSpeed(tps))
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.disk)
+                        .monospacedDigit()
+                }
                 Text(cur.format(model.tokens.costUSD))
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(Theme.down)
@@ -933,10 +1093,17 @@ struct TokensView: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                 Spacer()
-                Text(L("%@ turns", "\(model.tokens.requests)"))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+                if model.tokens.peakTokensPerSec > 0 {
+                    Text(L("Peak %@", Fmt.tokenSpeed(model.tokens.peakTokensPerSec)))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                } else {
+                    Text(L("%@ turns", "\(model.tokens.requests)"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
             }
         }
         .padding(.vertical, 7)
@@ -946,14 +1113,32 @@ struct TokensView: View {
 
     private func sessionDetailRow(_ session: SessionTokenSummary) -> some View {
         let cur = monitor.currency
+        let speed = session.isActive ? (session.latestTokensPerSec ?? session.tokens.avgTokensPerSec) : session.tokens.avgTokensPerSec
         return HStack(spacing: 9) {
-            ProviderLogo(provider: session.agent.logo, size: 16)
+            ZStack(alignment: .bottomTrailing) {
+                ProviderLogo(provider: session.agent.logo, size: 16)
+                if session.isActive {
+                    Circle()
+                        .fill(Theme.down)
+                        .frame(width: 6, height: 6)
+                        .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 1))
+                        .offset(x: 2, y: 2)
+                }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(session.label)
                         .font(.system(size: 12, weight: .semibold))
                         .lineLimit(1)
                         .truncationMode(.middle)
+                    if session.isActive {
+                        Text(L("LIVE"))
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(Theme.down)
+                            .padding(.horizontal, 4.5)
+                            .padding(.vertical, 1)
+                            .background(Theme.down.opacity(0.16), in: .capsule)
+                    }
                     Text(session.primaryModel)
                         .font(.system(size: 9.5, design: .monospaced))
                         .foregroundStyle(.secondary)
@@ -963,10 +1148,19 @@ struct TokensView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
-                Text("\(relativeDate(session.lastActive)) · \(L("%@ turns", "\(session.tokens.requests)")) · \(Fmt.percent(session.tokens.cacheHitRate))")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+                HStack(spacing: 5) {
+                    Text(session.isActive ? L("Running Now") : relativeDate(session.lastActive))
+                    Text("·")
+                    Text(L("%@ turns", "\(session.tokens.requests)"))
+                    if let speed {
+                        Text("·")
+                        Text(Fmt.tokenSpeed(speed)).foregroundStyle(Theme.disk).fontWeight(.medium)
+                    }
+                }
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .lineLimit(1)
             }
             Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: 2) {
@@ -981,7 +1175,10 @@ struct TokensView: View {
         }
         .padding(.vertical, 7)
         .padding(.horizontal, 10)
-        .background(Color.primary.opacity(0.04), in: .rect(cornerRadius: 12, style: .continuous))
+        .background(
+            (session.isActive ? Theme.down.opacity(0.07) : Color.primary.opacity(0.04)),
+            in: .rect(cornerRadius: 12, style: .continuous)
+        )
     }
 
     // MARK: - Footer & Formatting
@@ -1003,6 +1200,7 @@ struct TokensView: View {
         switch metric {
         case .tokens: Fmt.tokens(Int64(value.rounded()))
         case .cost: monitor.currency.format(value)
+        case .speed: Fmt.tokenSpeed(value > 0 ? value : nil)
         case .turns: L("%@ turns", "\(Int(value.rounded()))")
         }
     }

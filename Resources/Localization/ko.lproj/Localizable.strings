@@ -287,7 +287,6 @@
 "Cache Hit" = "캐시 적중";
 "Cache Hit %@" = "캐시 적중 %@";
 "Cache %@" = "캐시 %@";
-"Activity" = "활동";
 "%1$@ turns · %2$@d active" = "%1$@ 턴 · %2$@일 활동";
 "Activity Heatmap" = "활동 히트맵";
 "Hourly Usage" = "시간별 사용량";
@@ -316,3 +315,14 @@
 "Preview demo data" = "데모 데이터 보기";
 "Select a local log folder for Antigravity, Claude Code, Codex, or Gemini CLI. Only token counts are read locally." = "Antigravity, Claude Code, Codex 또는 Gemini CLI의 로컬 로그 폴더를 선택하세요. 로컬에서 토큰 수만 읽습니다.";
 "Showing demo data" = "데모 데이터 미리보기 중";
+"Quota Display" = "할당량 표시";
+"Remaining" = "남음";
+"Speed" = "속도";
+"Reply Speed" = "응답 속도";
+"Peak %@" = "최고 %@";
+"Avg %@" = "평균 %@";
+"Running Now" = "실행 중";
+"Live · 3s" = "실시간 · 3초";
+"Running (%@)" = "실행 중 (%@)";
+"No active sessions right now" = "현재 실행 중인 세션이 없습니다";
+"LIVE" = "LIVE";

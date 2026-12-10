@@ -35,9 +35,9 @@ struct OverviewView: View {
     }
 
     @ViewBuilder private var quotaCards: some View {
-        if settings.showCodexUsage { CodexUsageCard(usage: m.codexUsage) }
-        if settings.showClaudeUsage { ClaudeUsageCard(usage: m.claudeUsage) }
-        if settings.showAntigravityUsage { AntigravityUsageCard(usage: m.antigravityUsage) }
+        if settings.showCodexUsage { CodexUsageCard(usage: m.codexUsage, displayMode: settings.quotaDisplayMode) }
+        if settings.showClaudeUsage { ClaudeUsageCard(usage: m.claudeUsage, displayMode: settings.quotaDisplayMode) }
+        if settings.showAntigravityUsage { AntigravityUsageCard(usage: m.antigravityUsage, displayMode: settings.quotaDisplayMode) }
     }
 
     private var header: some View {

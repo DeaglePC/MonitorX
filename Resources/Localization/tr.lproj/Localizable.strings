@@ -287,7 +287,6 @@
 "Cache Hit" = "Önbellek";
 "Cache Hit %@" = "Önbellek %@";
 "Cache %@" = "Önbellek %@";
-"Activity" = "Aktivite";
 "%1$@ turns · %2$@d active" = "%1$@ tur · %2$@g aktif";
 "Activity Heatmap" = "Aktivite Haritası";
 "Hourly Usage" = "Saatlik Kullanım";
@@ -316,3 +315,14 @@
 "Preview demo data" = "Demo verilerini önizle";
 "Select a local log folder for Antigravity, Claude Code, Codex, or Gemini CLI. Only token counts are read locally." = "Antigravity, Claude Code, Codex veya Gemini CLI için yerel bir günlük klasörü seçin. Yalnızca token sayıları yerel olarak okunur.";
 "Showing demo data" = "Demo verileri gösteriliyor";
+"Quota Display" = "Kota Görünümü";
+"Remaining" = "Kalan";
+"Speed" = "Hız";
+"Reply Speed" = "Yanıt Hızı";
+"Peak %@" = "Zirve %@";
+"Avg %@" = "Ort. %@";
+"Running Now" = "Çalışıyor";
+"Live · 3s" = "Canlı · 3sn";
+"Running (%@)" = "Aktif (%@)";
+"No active sessions right now" = "Şu anda aktif oturum yok";
+"LIVE" = "CANLI";

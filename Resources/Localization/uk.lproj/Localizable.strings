@@ -287,7 +287,6 @@
 "Cache Hit" = "Кеш-хіт";
 "Cache Hit %@" = "Кеш-хіт %@";
 "Cache %@" = "Кеш %@";
-"Activity" = "Активність";
 "%1$@ turns · %2$@d active" = "%1$@ ходів · %2$@ дн.";
 "Activity Heatmap" = "Карта активності";
 "Hourly Usage" = "Погодинно";
@@ -316,3 +315,14 @@
 "Preview demo data" = "Переглянути демо-дані";
 "Select a local log folder for Antigravity, Claude Code, Codex, or Gemini CLI. Only token counts are read locally." = "Виберіть локальну папку журналів Antigravity, Claude Code, Codex або Gemini CLI. Локально зчитуються лише лічильники токенів.";
 "Showing demo data" = "Показано демо-дані";
+"Quota Display" = "Показ квоти";
+"Remaining" = "Залишок";
+"Speed" = "Швидкість";
+"Reply Speed" = "Швидкість відповіді";
+"Peak %@" = "Пік %@";
+"Avg %@" = "Серед. %@";
+"Running Now" = "Активні зараз";
+"Live · 3s" = "Наживо · 3с";
+"Running (%@)" = "Активні (%@)";
+"No active sessions right now" = "Зараз немає активних сесій";
+"LIVE" = "LIVE";

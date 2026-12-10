@@ -287,7 +287,6 @@
 "Cache Hit" = "缓存命中";
 "Cache Hit %@" = "缓存命中 %@";
 "Cache %@" = "缓存 %@";
-"Activity" = "活跃会话";
 "%1$@ turns · %2$@d active" = "%1$@ 轮 · 活跃 %2$@ 天";
 "Activity Heatmap" = "活跃热力图";
 "Hourly Usage" = "24 小时用量";
@@ -316,3 +315,14 @@
 "Preview demo data" = "查看示例数据";
 "Select a local log folder for Antigravity, Claude Code, Codex, or Gemini CLI. Only token counts are read locally." = "请选择 Antigravity、Claude Code、Codex 或 Gemini CLI 的本机日志文件夹，MonitorX 仅在本地提取 Token 计数。";
 "Showing demo data" = "当前为示例数据预览";
+"Quota Display" = "额度显示";
+"Remaining" = "剩余";
+"Speed" = "速度";
+"Reply Speed" = "回复速度";
+"Peak %@" = "峰值 %@";
+"Avg %@" = "均值 %@";
+"Running Now" = "正在运行";
+"Live · 3s" = "实时 · 3秒";
+"Running (%@)" = "运行中 (%@)";
+"No active sessions right now" = "当前没有运行中的会话";
+"LIVE" = "运行中";

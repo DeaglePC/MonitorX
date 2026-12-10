@@ -69,17 +69,18 @@ final class StatusItemController: NSObject {
         monitor.codexUsage.setEnabled(settings.showCodexUsage || wantsCodex)
         monitor.antigravityUsage.setEnabled(settings.showAntigravityUsage || wantsAntigravity)
         monitor.agentTokens.setEnabled(Edition.hasAgentTokens)
+        let mode = settings.quotaDisplayMode
         var segs: [Segment] = []
         let codexSegment = Segment(label: "CODEX", lines: [monitor.codexUsage.menuBarRemaining.map {
-            Fmt.percent($0 / 100) + (monitor.codexUsage.isStale ? "*" : "")
+            Fmt.percent(mode.percent(fromRemaining: $0) / 100) + (monitor.codexUsage.isStale ? "*" : "")
         } ?? "–"], widthSample: "100%*")
         if wantsCodex { segs.append(codexSegment) }
         let claudeSegment = Segment(label: "CLAUDE", lines: [monitor.claudeUsage.menuBarRemaining.map {
-            Fmt.percent($0 / 100) + (monitor.claudeUsage.isStale ? "*" : "")
+            Fmt.percent(mode.percent(fromRemaining: $0) / 100) + (monitor.claudeUsage.isStale ? "*" : "")
         } ?? "–"], widthSample: "100%*")
         if wantsClaude { segs.append(claudeSegment) }
         let antigravitySegment = Segment(label: "AGY", lines: [monitor.antigravityUsage.menuBarRemaining.map {
-            Fmt.percent($0 / 100) + (monitor.antigravityUsage.isStale ? "*" : "")
+            Fmt.percent(mode.percent(fromRemaining: $0) / 100) + (monitor.antigravityUsage.isStale ? "*" : "")
         } ?? "–"], widthSample: "100%*")
         if wantsAntigravity { segs.append(antigravitySegment) }
         if settings.showCPU {
@@ -139,7 +140,7 @@ final class StatusItemController: NSObject {
             for bucket in monitor.codexUsage.buckets {
                 lines.append(bucket.title)
                 for window in bucket.windows {
-                    lines.append(window.duration + " · " + L("Remaining: %@", window.remaining.map { Fmt.percent($0 / 100) } ?? "—"))
+                    lines.append(window.duration + " · " + mode.label(fromRemaining: window.remaining))
                     if let reset = window.resetsAt {
                         lines.append(L("Resets: %@", Fmt.resetSummary(reset)))
                     }
@@ -155,7 +156,7 @@ final class StatusItemController: NSObject {
         if wantsClaude {
             var lines = [L("Claude Usage")]
             for window in monitor.claudeUsage.windows {
-                lines.append(window.duration + " · " + L("Remaining: %@", window.remaining.map { Fmt.percent($0 / 100) } ?? "—"))
+                lines.append(window.duration + " · " + mode.label(fromRemaining: window.remaining))
                 if let reset = window.resetsAt {
                     lines.append(L("Resets: %@", Date(timeIntervalSince1970: reset).formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))))
                 }
@@ -171,7 +172,7 @@ final class StatusItemController: NSObject {
             for group in monitor.antigravityUsage.groups {
                 lines.append(group.name)
                 for bucket in group.buckets {
-                    lines.append(bucket.duration + " · " + L("Remaining: %@", Fmt.percent(bucket.remainingPercent / 100)))
+                    lines.append(bucket.duration + " · " + mode.label(fromRemaining: bucket.remainingPercent))
                     if let reset = bucket.resetsAt {
                         lines.append(L("Resets: %@", Fmt.resetSummary(reset)))
                     }

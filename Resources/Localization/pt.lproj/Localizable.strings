@@ -287,7 +287,6 @@
 "Cache Hit" = "Acerto cache";
 "Cache Hit %@" = "Cache %@";
 "Cache %@" = "Cache %@";
-"Activity" = "Atividade";
 "%1$@ turns · %2$@d active" = "%1$@ turnos · %2$@d ativos";
 "Activity Heatmap" = "Mapa de atividade";
 "Hourly Usage" = "Uso por hora";
@@ -316,3 +315,14 @@
 "Preview demo data" = "Ver dados de exemplo";
 "Select a local log folder for Antigravity, Claude Code, Codex, or Gemini CLI. Only token counts are read locally." = "Selecione uma pasta local de logs para Antigravity, Claude Code, Codex ou Gemini CLI. Apenas contagens de tokens são lidas localmente.";
 "Showing demo data" = "Exibindo dados de exemplo";
+"Quota Display" = "Exibição de cota";
+"Remaining" = "Restante";
+"Speed" = "Velocidade";
+"Reply Speed" = "Velocidade";
+"Peak %@" = "Pico %@";
+"Avg %@" = "Méd. %@";
+"Running Now" = "Em execução";
+"Live · 3s" = "Ao vivo · 3s";
+"Running (%@)" = "Ativas (%@)";
+"No active sessions right now" = "Nenhuma sessão ativa no momento";
+"LIVE" = "LIVE";

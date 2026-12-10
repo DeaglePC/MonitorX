@@ -287,7 +287,6 @@
 "Cache Hit" = "快取命中";
 "Cache Hit %@" = "快取命中 %@";
 "Cache %@" = "快取 %@";
-"Activity" = "活躍工作階段";
 "%1$@ turns · %2$@d active" = "%1$@ 輪 · 活躍 %2$@ 天";
 "Activity Heatmap" = "活躍熱力圖";
 "Hourly Usage" = "24 小時用量";
@@ -316,3 +315,14 @@
 "Preview demo data" = "檢視範例資料";
 "Select a local log folder for Antigravity, Claude Code, Codex, or Gemini CLI. Only token counts are read locally." = "請選擇 Antigravity、Claude Code、Codex 或 Gemini CLI 的本機日誌資料夾，僅於本機讀取 Token 數量。";
 "Showing demo data" = "目前為範例資料預覽";
+"Quota Display" = "額度顯示";
+"Remaining" = "剩餘";
+"Speed" = "速度";
+"Reply Speed" = "回覆速度";
+"Peak %@" = "峰值 %@";
+"Avg %@" = "平均 %@";
+"Running Now" = "正在執行";
+"Live · 3s" = "即時 · 3秒";
+"Running (%@)" = "執行中 (%@)";
+"No active sessions right now" = "目前沒有執行中的工作階段";
+"LIVE" = "執行中";

@@ -287,7 +287,6 @@
 "Cache Hit" = "Cache Hit";
 "Cache Hit %@" = "Cache Hit %@";
 "Cache %@" = "Cache %@";
-"Activity" = "Aktivitas";
 "%1$@ turns · %2$@d active" = "%1$@ giliran · %2$@h aktif";
 "Activity Heatmap" = "Peta Aktivitas";
 "Hourly Usage" = "Penggunaan per Jam";
@@ -316,3 +315,14 @@
 "Preview demo data" = "Lihat data contoh";
 "Select a local log folder for Antigravity, Claude Code, Codex, or Gemini CLI. Only token counts are read locally." = "Pilih folder log lokal untuk Antigravity, Claude Code, Codex, atau Gemini CLI. Hanya jumlah token yang dibaca secara lokal.";
 "Showing demo data" = "Menampilkan data contoh";
+"Quota Display" = "Tampilan Kuota";
+"Remaining" = "Tersisa";
+"Speed" = "Kecepatan";
+"Reply Speed" = "Kecepatan Balas";
+"Peak %@" = "Puncak %@";
+"Avg %@" = "Rata %@";
+"Running Now" = "Sedang Berjalan";
+"Live · 3s" = "Langsung · 3d";
+"Running (%@)" = "Aktif (%@)";
+"No active sessions right now" = "Tidak ada sesi aktif saat ini";
+"LIVE" = "LIVE";

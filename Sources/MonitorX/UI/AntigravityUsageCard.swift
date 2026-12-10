@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AntigravityUsageCard: View {
     let usage: AntigravityUsageMonitor
+    var displayMode: QuotaDisplayMode = .remaining
     @Environment(\.isSnapshot) private var isSnapshot
 
     var body: some View {
@@ -44,11 +45,12 @@ struct AntigravityUsageCard: View {
                 }
                 ForEach(group.buckets, id: \.id) { bucket in
                     let remaining = bucket.remainingPercent
+                    let fillPercent = displayMode.percent(fromRemaining: remaining)
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
                             Text(bucket.duration).foregroundStyle(.secondary)
                             Spacer()
-                            Text(L("Remaining: %@", Fmt.percent(remaining / 100)))
+                            Text(displayMode.label(fromRemaining: remaining))
                                 .fontWeight(.semibold).monospacedDigit()
                         }
                         .font(.caption)
@@ -56,7 +58,7 @@ struct AntigravityUsageCard: View {
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Color.primary.opacity(0.08))
                                 Capsule().fill(usage.isStale ? Color.gray : (remaining < 10 ? Color.red : (remaining < 25 ? Color.orange : Theme.down)))
-                                    .frame(width: geometry.size.width * remaining / 100)
+                                    .frame(width: geometry.size.width * fillPercent / 100)
                             }
                         }
                         .frame(height: 5)

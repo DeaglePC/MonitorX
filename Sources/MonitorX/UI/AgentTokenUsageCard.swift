@@ -63,14 +63,21 @@ struct AgentTokenUsageCard: View {
                         .font(.caption).foregroundStyle(.secondary)
                     #endif
                 } else {
-                    HStack(alignment: .lastTextBaseline, spacing: 10) {
+                    HStack(alignment: .lastTextBaseline, spacing: 8) {
                         Text(Fmt.tokens(active.total.total))
                             .font(.system(size: 24, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                        Text(L("Cache Hit %@", Fmt.percent(active.total.cacheHitRate, digits: 0)))
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(Theme.up)
-                            .monospacedDigit()
+                        if let tps = active.total.avgTokensPerSec {
+                            Text(Fmt.tokenSpeed(tps))
+                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Theme.disk)
+                                .monospacedDigit()
+                        } else {
+                            Text(L("Cache Hit %@", Fmt.percent(active.total.cacheHitRate, digits: 0)))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(Theme.up)
+                                .monospacedDigit()
+                        }
                         Spacer(minLength: 4)
                         HStack(spacing: 8) {
                             ForEach(active.agents.prefix(3)) { item in

@@ -287,7 +287,6 @@
 "Cache Hit" = "نسبة التخزين المؤقت";
 "Cache Hit %@" = "التخزين المؤقت %@";
 "Cache %@" = "مؤقت %@";
-"Activity" = "النشاط";
 "%1$@ turns · %2$@d active" = "%1$@ دورة · %2$@ يوم نشط";
 "Activity Heatmap" = "خريطة النشاط";
 "Hourly Usage" = "الاستخدام بالساعة";
@@ -316,3 +315,14 @@
 "Preview demo data" = "معاينة بيانات تجريبية";
 "Select a local log folder for Antigravity, Claude Code, Codex, or Gemini CLI. Only token counts are read locally." = "اختر مجلد سجلات محليًا لـ Antigravity أو Claude Code أو Codex أو Gemini CLI. تُقرأ أعداد الرموز محليًا فقط.";
 "Showing demo data" = "عرض بيانات تجريبية";
+"Quota Display" = "عرض الحصة";
+"Remaining" = "المتبقي";
+"Speed" = "السرعة";
+"Reply Speed" = "سرعة الرد";
+"Peak %@" = "الذروة %@";
+"Avg %@" = "المتوسط %@";
+"Running Now" = "قيد التشغيل";
+"Live · 3s" = "مباشر · 3ث";
+"Running (%@)" = "نشطة (%@)";
+"No active sessions right now" = "لا توجد جلسات نشطة حاليًا";
+"LIVE" = "مباشر";

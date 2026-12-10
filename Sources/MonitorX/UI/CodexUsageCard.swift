@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CodexUsageCard: View {
     let usage: CodexUsageMonitor
+    var displayMode: QuotaDisplayMode = .remaining
     @Environment(\.isSnapshot) private var isSnapshot
 
     var body: some View {
@@ -49,16 +50,17 @@ struct CodexUsageCard: View {
                         HStack {
                             Text(window.duration).foregroundStyle(.secondary)
                             Spacer()
-                            Text(L("Remaining: %@", window.remaining.map { Fmt.percent($0 / 100) } ?? "—"))
+                            Text(displayMode.label(fromRemaining: window.remaining))
                                 .fontWeight(.semibold).monospacedDigit()
                         }
                         .font(.caption)
                         if let remaining = window.remaining {
+                            let fillPercent = displayMode.percent(fromRemaining: remaining)
                             GeometryReader { geometry in
                                 ZStack(alignment: .leading) {
                                     Capsule().fill(Color.primary.opacity(0.08))
                                     Capsule().fill(remaining < 10 ? Color.red : (remaining < 25 ? Color.orange : Theme.down))
-                                        .frame(width: geometry.size.width * remaining / 100)
+                                        .frame(width: geometry.size.width * fillPercent / 100)
                                 }
                             }
                             .frame(height: 5)

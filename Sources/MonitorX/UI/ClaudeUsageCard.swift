@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ClaudeUsageCard: View {
     let usage: ClaudeUsageMonitor
+    var displayMode: QuotaDisplayMode = .remaining
     @Environment(\.isSnapshot) private var isSnapshot
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -61,14 +62,15 @@ struct ClaudeUsageCard: View {
                         HStack {
                             Text(window.duration).foregroundStyle(.secondary)
                             Spacer()
-                            Text(L("Remaining: %@", window.remaining.map { Fmt.percent($0 / 100) } ?? "—")).monospacedDigit().fontWeight(.semibold)
+                            Text(displayMode.label(fromRemaining: window.remaining)).monospacedDigit().fontWeight(.semibold)
                         }.font(.caption)
                         if let remaining = window.remaining {
+                            let fillPercent = displayMode.percent(fromRemaining: remaining)
                             GeometryReader { geometry in
                                 ZStack(alignment: .leading) {
                                     Capsule().fill(Color.primary.opacity(0.08))
-                                    Capsule().fill(usage.isStale ? Color.gray : (remaining < 10 ? Color.red : Theme.down))
-                                        .frame(width: geometry.size.width * remaining / 100)
+                                    Capsule().fill(usage.isStale ? Color.gray : (remaining < 10 ? Color.red : (remaining < 25 ? Color.orange : Theme.down)))
+                                        .frame(width: geometry.size.width * fillPercent / 100)
                                 }
                             }.frame(height: 5)
                         }
