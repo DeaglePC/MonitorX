@@ -115,7 +115,10 @@ final class AntigravityUsageMonitor {
         timer = nil
         if on {
             refresh()
-            timer = Timer.scheduledTimer(withTimeInterval: Edition.isAppStore ? 5 : 300, repeats: true) { [weak self] _ in self?.refresh() }
+            let interval: TimeInterval = Edition.isAppStore ? 5 : 300
+            let t = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in self?.refresh() }
+            t.tolerance = interval * 0.2
+            timer = t
         }
     }
 

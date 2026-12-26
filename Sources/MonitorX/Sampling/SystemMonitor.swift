@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Observation
 
 @Observable
@@ -41,15 +42,20 @@ final class SystemMonitor {
     @ObservationIgnored private let diskSampler = DiskSampler()
     @ObservationIgnored private var tickCount = 0
     @ObservationIgnored private var detailActive = false
+    @ObservationIgnored private var activeTab: Tab = .overview
     enum DetailSurface: Hashable { case panel, mainWindow }
     @ObservationIgnored private var detailSurfaces: Set<DetailSurface> = []
     @ObservationIgnored private var menuBarSensors = false
+    @ObservationIgnored private var menuBarDisk = false
+    @ObservationIgnored private var hasBatterySample = false
+    @ObservationIgnored private var mountObservers: [NSObjectProtocol] = []
 
     #if !APPSTORE
     @ObservationIgnored private let procSampler = ProcessSampler()
     @ObservationIgnored private let netstat = NetstatSampler()
     @ObservationIgnored private let smc = SMCReader()
     @ObservationIgnored private var detailTimer: DispatchSourceTimer?
+    @ObservationIgnored private var netstatActive = false
     @ObservationIgnored private var latestEntries: [ProcessEntry] = []
     @ObservationIgnored private var latestNet: NetstatSampler.Rates = [:]
     #endif
@@ -61,14 +67,33 @@ final class SystemMonitor {
             let full = HardwareLoader.detailed(base: base)
             DispatchQueue.main.async { self?.hardware = full }
         }
+        let nc = NSWorkspace.shared.notificationCenter
+        let invalidate: (Notification) -> Void = { [weak self] _ in
+            self?.queue.async { self?.diskSampler.invalidateVolumes() }
+        }
+        mountObservers = [
+            nc.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: nil, using: invalidate),
+            nc.addObserver(forName: NSWorkspace.didUnmountNotification, object: nil, queue: nil, using: invalidate),
+        ]
+    }
+
+    deinit {
+        let nc = NSWorkspace.shared.notificationCenter
+        for o in mountObservers { nc.removeObserver(o) }
     }
 
     func start() {
         let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now(), repeating: .seconds(2), leeway: .milliseconds(200))
+        t.schedule(deadline: .now(), repeating: .seconds(2), leeway: .milliseconds(500))
         t.setEventHandler { [weak self] in self?.tick() }
         timer = t
         t.resume()
+    }
+
+    private func rescheduleMainTimer() {
+        // Tighter cadence leeway while visible; generous coalescing leeway while idle in menu bar.
+        let leeway: DispatchTimeInterval = detailActive ? .milliseconds(150) : .milliseconds(500)
+        timer?.schedule(deadline: .now() + .seconds(2), repeating: .seconds(2), leeway: leeway)
     }
 
     /// Sample details while either monitoring surface is visible, even when the other is closed.
@@ -78,21 +103,36 @@ final class SystemMonitor {
             let active = !detailSurfaces.isEmpty
             guard detailActive != active else { return }
             detailActive = active
-            #if !APPSTORE
-            detailTimer?.cancel()
-            detailTimer = nil
+            rescheduleMainTimer()
+            updateDetailPolling()
             if active {
-                _ = procSampler.sample()          // baselines for the rate calculations
-                netstat.reset(); _ = netstat.sample()
-                let t = DispatchSource.makeTimerSource(queue: queue)
-                t.schedule(deadline: .now() + 1.0, repeating: .seconds(3), leeway: .milliseconds(200))
-                t.setEventHandler { [weak self] in self?.sampleProcesses() }
-                detailTimer = t
-                t.resume()
-            } else {
-                latestNet = [:]
+                // Immediately refresh UI-only metrics (volumes, battery, sensors) when opened.
+                tick()
             }
-            #endif
+            DispatchQueue.main.async { [weak self] in
+                self?.agentTokens.setEnabled(active && Edition.hasAgentTokens)
+            }
+        }
+    }
+
+    /// Narrow process, netstat, volume, and full-SMC polling to only what the active tab displays.
+    func setActiveTab(_ tab: Tab) {
+        queue.async { [self] in
+            guard activeTab != tab else { return }
+            activeTab = tab
+            guard detailActive else { return }
+            updateDetailPolling()
+            if tab == .sensors || tab == .disk || tab == .network || tab == .overview {
+                tick()
+            }
+        }
+    }
+
+    /// Menu bar visibility hints so idle ticks skip sensors and disk I/O when not displayed.
+    func setMenuBarNeeds(disk: Bool, sensors: Bool) {
+        queue.async { [self] in
+            menuBarDisk = disk
+            menuBarSensors = sensors
         }
     }
 
@@ -102,29 +142,87 @@ final class SystemMonitor {
     }
 
     func shutdown() {
+        timer?.cancel()
+        timer = nil
+        #if !APPSTORE
+        detailTimer?.cancel()
+        detailTimer = nil
+        #endif
         codexUsage.shutdown()
+        claudeUsage.shutdown()
         antigravityUsage.shutdown()
         agentTokens.shutdown()
     }
+
+    #if !APPSTORE
+    private var tabNeedsProcesses: Bool {
+        switch activeTab {
+        case .overview, .cpu, .memory, .network, .disk: true
+        case .tokens, .sensors, .hardware: false
+        }
+    }
+
+    private var tabNeedsNetstat: Bool {
+        activeTab == .overview || activeTab == .network
+    }
+
+    private func updateDetailPolling() {
+        let wantsProcs = detailActive && tabNeedsProcesses
+        let wantsNet = detailActive && tabNeedsNetstat
+        if !wantsProcs {
+            detailTimer?.cancel()
+            detailTimer = nil
+            netstatActive = false
+            latestNet = [:]
+            return
+        }
+        if !wantsNet {
+            netstatActive = false
+            latestNet = [:]
+        } else if !netstatActive {
+            netstatActive = true
+            netstat.reset()
+            _ = netstat.sample()
+        }
+        if detailTimer == nil {
+            _ = procSampler.sample()          // baselines for the rate calculations
+            let t = DispatchSource.makeTimerSource(queue: queue)
+            t.schedule(deadline: .now() + 1.0, repeating: .seconds(3), leeway: .milliseconds(250))
+            t.setEventHandler { [weak self] in self?.sampleProcesses() }
+            detailTimer = t
+            t.resume()
+        }
+    }
+    #else
+    private func updateDetailPolling() {}
+    #endif
 
     // MARK: sampling
 
     private func tick() {
         tickCount += 1
         let cpu = cpuSampler.sample()
-        let mem = memSampler.sample()
-        let net = netSampler.sample()
-        let disk = diskSampler.sample()
+        let mem = memSampler.sample(includeDetails: detailActive)
+        let needsIP = detailActive && (activeTab == .overview || activeTab == .network)
+        let net = netSampler.sample(includeIP: needsIP)
+        let needsVolumes = detailActive && (activeTab == .overview || activeTab == .disk)
+        let needsDiskIO = detailActive || menuBarDisk
+        let disk = diskSampler.sample(refreshVolumes: needsVolumes, sampleIO: needsDiskIO)
+
         var battery: BatteryInfo?? = nil
         var sensors: SensorInfo? = nil
-        // Battery / sensors change slowly, except while the panel is open.
-        let slowTick = detailActive || tickCount % 3 == 1
-        if slowTick {
+
+        // Battery is never shown in the menu bar; only read while visible (and every 10s thereafter).
+        if detailActive && (!hasBatterySample || tickCount % 5 == 1) {
             battery = .some(BatteryReader.read())
+            hasBatterySample = true
         }
+
         #if !APPSTORE
-        if slowTick || menuBarSensors {
-            sensors = smc?.readSensors(all: detailActive)
+        let needsAllSensors = detailActive && activeTab == .sensors
+        let needsOverviewSensors = (detailActive && activeTab == .overview) || menuBarSensors
+        if needsAllSensors || needsOverviewSensors {
+            sensors = smc?.readSensors(all: needsAllSensors)
         }
         #endif
 
@@ -136,24 +234,27 @@ final class SystemMonitor {
             push(&memHistory, mem.usedFraction)
             push(&netDownHistory, net.downRate)
             push(&netUpHistory, net.upRate)
-            push(&diskReadHistory, disk.readRate)
-            push(&diskWriteHistory, disk.writeRate)
+            if needsDiskIO {
+                push(&diskReadHistory, disk.readRate)
+                push(&diskWriteHistory, disk.writeRate)
+            }
             onUpdate?()
         }
     }
 
     #if !APPSTORE
     private func sampleProcesses() {
-        guard detailActive else { return }
+        guard detailActive, tabNeedsProcesses else { return }
         latestEntries = procSampler.sample()
-        latestNet = netstat.sample()
+        latestNet = tabNeedsNetstat ? netstat.sample() : [:]
         publishGroups()
     }
 
     private func publishGroups() {
-        guard detailActive else { return }
+        guard detailActive, tabNeedsProcesses else { return }
         var byKey: [String: ProcessGroup] = [:]
-        var known = Set<Int32>()
+        byKey.reserveCapacity(latestEntries.count / 2 + 8)
+        var known = Set<Int32>(minimumCapacity: latestEntries.count)
         // Some processes (e.g. a browser whose bundle was updated on disk) have no readable path; fold them into
         // the app whose main executable shares their name.
         var appByName: [String: (key: String, path: String)] = [:]
@@ -187,19 +288,31 @@ final class SystemMonitor {
 
     /// Top groups (or individual processes when `grouped == false`) by a metric.
     func top(_ metric: ProcMetric, grouped: Bool, limit: Int) -> [ProcessGroup] {
-        let source: [ProcessGroup]
+        let floor = Self.minVisible(metric)
+        var scored: [(group: ProcessGroup, value: Double)] = []
         if grouped {
-            source = groups
+            scored.reserveCapacity(groups.count)
+            for g in groups {
+                let v = g.value(metric)
+                if v >= floor { scored.append((g, v)) }
+            }
         } else {
-            source = groups.flatMap { g in
-                g.members.map { ProcessGroup(id: "\(g.id)#\($0.pid)", name: $0.name, appPath: g.appPath, members: [$0]) }
+            for g in groups {
+                for m in g.members {
+                    let v: Double = switch metric {
+                    case .cpu: m.cpu
+                    case .memory: Double(m.mem)
+                    case .network: m.netIn + m.netOut
+                    case .disk: m.diskRead + m.diskWrite
+                    }
+                    if v >= floor {
+                        scored.append((ProcessGroup(id: "\(g.id)#\(m.pid)", name: m.name, appPath: g.appPath, members: [m]), v))
+                    }
+                }
             }
         }
-        return source
-            .filter { $0.value(metric) >= Self.minVisible(metric) }
-            .sorted { $0.value(metric) > $1.value(metric) }
-            .prefix(limit)
-            .map { $0 }
+        scored.sort { $0.value > $1.value }
+        return scored.prefix(limit).map(\.group)
     }
 
     private static func minVisible(_ m: ProcMetric) -> Double {
@@ -212,6 +325,18 @@ final class SystemMonitor {
     }
 
     func topOne(_ metric: ProcMetric) -> ProcessGroup? {
-        groups.max { $0.value(metric) < $1.value(metric) }.flatMap { $0.value(metric) >= Self.minVisible(metric) ? $0 : nil }
+        let floor = Self.minVisible(metric)
+        var best: ProcessGroup?
+        var bestValue = floor
+        for g in groups {
+            let v = g.value(metric)
+            if v >= bestValue {
+                if best == nil || v > bestValue {
+                    best = g
+                    bestValue = v
+                }
+            }
+        }
+        return best
     }
 }

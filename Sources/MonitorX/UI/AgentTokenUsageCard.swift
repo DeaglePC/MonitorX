@@ -12,10 +12,10 @@ extension AgentKind {
 
     var accent: Color {
         switch self {
-        case .antigravity: Color(red: 0.26, green: 0.52, blue: 0.96)
-        case .claude: Color(red: 0.85, green: 0.47, blue: 0.34)
-        case .codex: Color(red: 0.16, green: 0.78, blue: 0.56)
-        case .gemini: Color(red: 0.58, green: 0.44, blue: 0.96)
+        case .antigravity: Theme.adaptive(light: (0.16, 0.44, 0.90), dark: (0.30, 0.58, 1.00))
+        case .claude: Theme.adaptive(light: (0.80, 0.38, 0.24), dark: (0.90, 0.50, 0.36))
+        case .codex: Theme.adaptive(light: (0.07, 0.62, 0.40), dark: (0.18, 0.82, 0.58))
+        case .gemini: Theme.adaptive(light: (0.48, 0.34, 0.88), dark: (0.62, 0.48, 1.00))
         }
     }
 }

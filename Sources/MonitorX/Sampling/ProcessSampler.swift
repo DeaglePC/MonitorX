@@ -7,11 +7,21 @@ import Darwin
 /// - `ps` fills in the ones that need root (WindowServer, coreaudiod, …) using RSS and cumulative CPU time.
 final class ProcessSampler {
     private struct Prev { var cpuNs: UInt64; var diskR: UInt64; var diskW: UInt64 }
-    private struct Meta { var name: String; var path: String }
+    private struct Meta {
+        var name: String
+        var path: String
+        var groupKey: String
+        var groupName: String
+        var appPath: String?
+    }
 
     private var prev: [Int32: Prev] = [:]
     private var prevTime: UInt64 = 0
+    private var prevPSTime: UInt64 = 0
+    private var sampleIndex = 0
+    private var cachedRootEntries: [ProcessEntry] = []
     private var meta: [Int32: Meta] = [:]
+    private var psMetaByPath: [String: Meta] = [:]
     private var timebase = mach_timebase_info_data_t()
 
     init() { mach_timebase_info(&timebase) }
@@ -27,7 +37,9 @@ final class ProcessSampler {
         let pidList = pids.prefix(max(0, n)).filter { $0 > 0 }
 
         var cur: [Int32: Prev] = [:]
+        cur.reserveCapacity(pidList.count)
         var entries: [ProcessEntry] = []
+        entries.reserveCapacity(pidList.count)
         var inaccessible = Set<Int32>()
 
         for pid in pidList {
@@ -41,7 +53,7 @@ final class ProcessSampler {
 
             let cpuNs = (ri.ri_user_time &+ ri.ri_system_time) &* UInt64(timebase.numer) / UInt64(max(1, timebase.denom))
             let m = metaFor(pid)
-            var e = Self.makeEntry(pid: pid, name: m.name, path: m.path)
+            var e = ProcessEntry(pid: pid, name: m.name, groupKey: m.groupKey, groupName: m.groupName, appPath: m.appPath)
             e.mem = ri.ri_phys_footprint
             cur[pid] = Prev(cpuNs: cpuNs, diskR: ri.ri_diskio_bytesread, diskW: ri.ri_diskio_byteswritten)
             if dt > 0, let p = prev[pid] {
@@ -52,27 +64,53 @@ final class ProcessSampler {
             entries.append(e)
         }
 
-        // 2. root / other-user processes via ps
+        // 2. root / other-user processes via ps (throttled to every 2nd sample ~6s to cut fork overhead in half)
+        sampleIndex += 1
         if !inaccessible.isEmpty {
-            for row in Self.runPS() where inaccessible.contains(row.pid) {
-                var e = Self.makeEntry(pid: row.pid, name: Self.baseName(row.path), path: row.path)
-                e.mem = row.rssBytes
-                cur[row.pid] = Prev(cpuNs: row.cpuNs, diskR: 0, diskW: 0)
-                if dt > 0, let p = prev[row.pid] {
-                    e.cpu = Double(row.cpuNs &- p.cpuNs) / 1e9 / dt * 100
+            let shouldRefreshPS = cachedRootEntries.isEmpty || sampleIndex % 2 == 0
+            if shouldRefreshPS {
+                let psDt = prevPSTime > 0 ? Double(now - prevPSTime) / 1e9 : 0
+                var rootEntries: [ProcessEntry] = []
+                for row in Self.runPS() where inaccessible.contains(row.pid) {
+                    let m = psMeta(for: row.path, pid: row.pid)
+                    var e = ProcessEntry(pid: row.pid, name: m.name, groupKey: m.groupKey, groupName: m.groupName, appPath: m.appPath)
+                    e.mem = row.rssBytes
+                    cur[row.pid] = Prev(cpuNs: row.cpuNs, diskR: 0, diskW: 0)
+                    if psDt > 0, let p = prev[row.pid] {
+                        e.cpu = Double(row.cpuNs &- p.cpuNs) / 1e9 / psDt * 100
+                    }
+                    rootEntries.append(e)
                 }
-                entries.append(e)
+                cachedRootEntries = rootEntries
+                prevPSTime = now
+                entries.append(contentsOf: rootEntries)
+            } else {
+                for e in cachedRootEntries where inaccessible.contains(e.pid) {
+                    if let p = prev[e.pid] { cur[e.pid] = p }
+                    entries.append(e)
+                }
             }
+        } else {
+            cachedRootEntries = []
         }
 
         prev = cur
         prevTime = now
         let alive = Set(pidList)
         meta = meta.filter { alive.contains($0.key) }
+        if psMetaByPath.count > 1024 { psMetaByPath.removeAll(keepingCapacity: true) }
         return entries
     }
 
     // MARK: helpers
+
+    private func psMeta(for path: String, pid: Int32) -> Meta {
+        if pid != 0, let cached = psMetaByPath[path] { return cached }
+        let entry = Self.makeEntry(pid: pid, name: Self.baseName(path), path: path)
+        let m = Meta(name: entry.name, path: path, groupKey: entry.groupKey, groupName: entry.groupName, appPath: entry.appPath)
+        if pid != 0 { psMetaByPath[path] = m }
+        return m
+    }
 
     private func metaFor(_ pid: Int32) -> Meta {
         if let m = meta[pid] { return m }
@@ -83,7 +121,9 @@ final class ProcessSampler {
         proc_name(pid, &nameBuf, UInt32(nameBuf.count))
         let short = String(cString: nameBuf)
         let base = Self.baseName(path)
-        let m = Meta(name: base.isEmpty ? (short.isEmpty ? "pid \(pid)" : short) : base, path: path)
+        let resolvedName = base.isEmpty ? (short.isEmpty ? "pid \(pid)" : short) : base
+        let entry = Self.makeEntry(pid: pid, name: resolvedName, path: path)
+        let m = Meta(name: entry.name, path: path, groupKey: entry.groupKey, groupName: entry.groupName, appPath: entry.appPath)
         meta[pid] = m
         return m
     }

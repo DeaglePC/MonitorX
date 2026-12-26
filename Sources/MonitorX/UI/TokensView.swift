@@ -96,15 +96,15 @@ struct TokensView: View {
                         } label: {
                             Text(period.title)
                                 .font(.system(size: 11, weight: selected ? .semibold : .medium))
-                                .foregroundStyle(selected ? .primary : .secondary)
+                                .foregroundStyle(selected ? Tab.tokens.accent : .secondary)
                                 .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
+                                .frame(height: 24)
                                 .background {
                                     if selected {
                                         Capsule()
-                                            .fill(Tab.tokens.accent.opacity(0.22))
+                                            .fill(Tab.tokens.accent.opacity(0.16))
                                             .overlay {
-                                                Capsule().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.7)
+                                                Capsule().strokeBorder(Tab.tokens.accent.opacity(0.24), lineWidth: 0.7)
                                             }
                                             .matchedGeometryEffect(id: "periodSel", in: periodNS)
                                     }
@@ -116,7 +116,8 @@ struct TokensView: View {
                     }
                 }
                 .padding(3)
-                .glassSurface(radius: 16, interactive: true)
+                .frame(height: 30)
+                .glassSurface(radius: 15, interactive: true)
 
                 Spacer(minLength: 4)
 
@@ -130,9 +131,9 @@ struct TokensView: View {
                         Text(monitor.currency == .usd ? "$ USD" : "¥ CNY")
                             .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                             .monospacedDigit()
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .glassSurface(radius: 14, interactive: true)
+                            .padding(.horizontal, 11)
+                            .frame(height: 30)
+                            .glassSurface(radius: 15, interactive: true)
                     }
                     .buttonStyle(.plain)
                     .help(L("Switch currency"))
@@ -143,8 +144,8 @@ struct TokensView: View {
                             if monitor.isScanning { ProgressView().controlSize(.mini) }
                             else { Image(systemName: "arrow.clockwise").font(.system(size: 11.5, weight: .semibold)) }
                         }
-                        .frame(width: 28, height: 26)
-                        .glassSurface(radius: 13, interactive: true)
+                        .frame(width: 30, height: 30)
+                        .glassSurface(radius: 15, interactive: true)
                     }
                     .buttonStyle(.plain)
                     .disabled(monitor.isScanning)
@@ -169,6 +170,7 @@ struct TokensView: View {
                     chipRow
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) { chipRow }
+                        .scrollIndicators(.never)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -196,14 +198,14 @@ struct TokensView: View {
                 Text(label)
                     .font(.system(size: 11, weight: selected ? .semibold : .medium))
             }
-            .foregroundStyle(selected ? .primary : .secondary)
+            .foregroundStyle(selected ? tint : .secondary)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background {
-                Capsule().fill(selected ? tint.opacity(0.20) : Color.primary.opacity(0.05))
+                Capsule().fill(selected ? tint.opacity(0.14) : Color.primary.opacity(0.045))
             }
             .overlay {
-                Capsule().strokeBorder(selected ? tint.opacity(0.50) : Color.primary.opacity(0.06), lineWidth: 0.8)
+                Capsule().strokeBorder(selected ? tint.opacity(0.36) : Color.primary.opacity(0.06), lineWidth: 0.8)
             }
             .contentShape(Capsule())
         }
@@ -334,8 +336,8 @@ struct TokensView: View {
         } label: {
             Image(systemName: "folder.badge.gearshape")
                 .font(.system(size: 11.5, weight: .semibold))
-                .frame(width: 28, height: 26)
-                .glassSurface(radius: 13, interactive: true)
+                .frame(width: 30, height: 30)
+                .glassSurface(radius: 15, interactive: true)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -452,18 +454,23 @@ struct TokensView: View {
                     }
                     .padding(.vertical, 5)
                     .padding(.horizontal, 8)
-                    .background(Color.primary.opacity(0.04), in: .rect(cornerRadius: 10, style: .continuous))
+                    .background(Color.primary.opacity(0.035), in: .rect(cornerRadius: 10, style: .continuous))
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(radius: 18, padding: 12, tint: Theme.down)
+        .padding(12)
+        .glassSurface(radius: 18, tint: Theme.down, tintOpacity: 0.08)
     }
 
     private func kpiCard(title: String, symbol: String, tint: Color, value: String, caption: String, ring: Double? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(tint)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 20, height: 20)
+                    .background(tint.opacity(0.13), in: Circle())
                 Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 2)
                 if let ring {
@@ -485,7 +492,7 @@ struct TokensView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassSurface(radius: 18, tint: tint, tintOpacity: 0.11)
+        .glassSurface(radius: 18)
     }
 
     // MARK: - Trend Chart & GitHub-Style Activity Heatmap
@@ -595,16 +602,29 @@ struct TokensView: View {
                                         .fill(Color.primary.opacity(hovered ? 0.20 : 0.07))
                                         .frame(height: 2)
                                 } else if metric == .speed {
+                                    let c = monitor.selectedAgent?.accent ?? Theme.disk
+                                    let alpha = hoveredTrendKey == nil || hovered ? 1.0 : 0.42
                                     RoundedRectangle(cornerRadius: buckets.count > 20 ? 2.5 : 4, style: .continuous)
-                                        .fill((monitor.selectedAgent?.accent ?? Theme.disk).opacity(hoveredTrendKey == nil || hovered ? 1.0 : 0.45))
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [c.opacity(alpha), c.opacity(alpha * 0.76)],
+                                                startPoint: .top, endPoint: .bottom
+                                            )
+                                        )
                                         .frame(height: h)
                                 } else {
+                                    let alpha = hoveredTrendKey == nil || hovered ? 1.0 : 0.42
                                     VStack(spacing: 0) {
                                         ForEach(AgentKind.allCases) { agent in
                                             let av = bucket.agentValue(agent, for: metric)
                                             if av > 0 {
                                                 Rectangle()
-                                                    .fill(agent.accent.opacity(hoveredTrendKey == nil || hovered ? 1.0 : 0.45))
+                                                    .fill(
+                                                        LinearGradient(
+                                                            colors: [agent.accent.opacity(alpha), agent.accent.opacity(alpha * 0.78)],
+                                                            startPoint: .top, endPoint: .bottom
+                                                        )
+                                                    )
                                                     .frame(height: max(1.5, h * CGFloat(av / val)))
                                             }
                                         }
@@ -634,20 +654,27 @@ struct TokensView: View {
             // X-axis labels
             if !buckets.isEmpty {
                 let step = buckets.count == 24 ? 6 : (buckets.count > 14 ? 7 : 1)
-                HStack {
-                    ForEach(Array(buckets.enumerated()), id: \.offset) { idx, b in
-                        if idx == 0 || idx == buckets.count - 1 || (step > 1 && idx % step == 0 && idx < buckets.count - 2) {
+                if step == 1 {
+                    HStack(spacing: buckets.count > 20 ? 2 : 4) {
+                        ForEach(buckets) { b in
                             Text(b.label)
                                 .font(.system(size: 9.5))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
-                            if idx != buckets.count - 1 { Spacer(minLength: 0) }
-                        } else if step == 1 {
-                            Text(b.label)
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
+                                .lineLimit(1)
                                 .frame(maxWidth: .infinity)
+                        }
+                    }
+                } else {
+                    HStack {
+                        ForEach(Array(buckets.enumerated()), id: \.offset) { idx, b in
+                            if idx == 0 || idx == buckets.count - 1 || (idx % step == 0 && idx < buckets.count - 2) {
+                                Text(b.label)
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                if idx != buckets.count - 1 { Spacer(minLength: 0) }
+                            }
                         }
                     }
                 }

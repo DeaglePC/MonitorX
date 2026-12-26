@@ -400,11 +400,30 @@ enum AgentTokenScanner {
         var latestTurnTimestamp: Double?
     }
 
-    /// Scans all configured agent directories, reusing cached per-file summaries when (mtime, size) matches.
+    private static let cacheLock = NSLock()
+    private static var memoryCache: [URL: DiskCache] = [:]
+
+    /// Scans all configured agent directories, reusing in-memory and disk per-file summaries when (mtime, size) matches.
     static func scan(sources: Sources = .standard()) -> [CachedFileSummary] {
-        var cache = loadCache(sources.cacheURL)
+        scanWithStatus(sources: sources).summaries
+    }
+
+    static func scanWithStatus(sources: Sources = .standard()) -> (summaries: [CachedFileSummary], changed: Bool) {
+        var cache: DiskCache = {
+            guard let cacheURL = sources.cacheURL else { return loadCache(nil) }
+            cacheLock.lock()
+            let cached = memoryCache[cacheURL]
+            cacheLock.unlock()
+            if let cached { return cached }
+            let loaded = loadCache(cacheURL)
+            cacheLock.lock()
+            memoryCache[cacheURL] = loaded
+            cacheLock.unlock()
+            return loaded
+        }()
         let candidates = discoverFiles(sources: sources)
         var nextFiles: [String: CachedFileSummary] = [:]
+        nextFiles.reserveCapacity(candidates.count)
         var results: [CachedFileSummary] = []
         results.reserveCapacity(candidates.count)
         var dirty = false
@@ -435,11 +454,17 @@ enum AgentTokenScanner {
             dirty = true
         }
 
-        if dirty || nextFiles.count != cache.files.count {
+        let changed = dirty || nextFiles.count != cache.files.count
+        if changed {
             cache.files = nextFiles
+            if let cacheURL = sources.cacheURL {
+                cacheLock.lock()
+                memoryCache[cacheURL] = cache
+                cacheLock.unlock()
+            }
             saveCache(cache, to: sources.cacheURL)
         }
-        return results
+        return (results, changed)
     }
 
     static func aggregate(
@@ -1681,9 +1706,11 @@ final class AgentTokenMonitor {
         timer = nil
         guard enabled || livePolling else { return }
         let interval: TimeInterval = livePolling ? 3 : 60
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+        let t = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             self?.refresh(force: false)
         }
+        t.tolerance = interval * 0.25
+        timer = t
     }
 
     func shutdown() {
@@ -1707,21 +1734,47 @@ final class AgentTokenMonitor {
         guard force || Date().timeIntervalSince(lastScan) >= minCooldown else { return }
         isScanning = true
         lastScan = Date()
+        let period = selectedPeriod
+        let filterAgent = selectedAgent
+        let hadSummaries = !summaries.isEmpty
+        let hadActiveSessions = !report.activeSessions.isEmpty
         DispatchQueue.global(qos: .utility).async { [weak self] in
+            let now = Date()
             #if APPSTORE
             let scanned = self?.folderAccess.scanGrantedFolders() ?? []
+            let changed = true
             #else
-            let scanned = AgentTokenScanner.scan()
+            let scanResult = AgentTokenScanner.scanWithStatus()
+            let scanned = scanResult.summaries
+            let changed = scanResult.changed
             #endif
+            // Skip full re-aggregation when nothing changed on disk and no live sessions could expire.
+            let shouldAggregate = force || changed || !hadSummaries || hadActiveSessions
+            let nextReport = shouldAggregate
+                ? AgentTokenScanner.aggregate(scanned, period: period, filterAgent: filterAgent, now: now)
+                : nil
+            let nextToday = shouldAggregate
+                ? AgentTokenScanner.aggregate(scanned, period: .today, filterAgent: nil, now: now)
+                : nil
+
             DispatchQueue.main.async {
                 guard let self else { return }
                 #if APPSTORE
                 if self.isDemoMode { self.isScanning = false; return }
                 #endif
                 self.summaries = scanned
-                self.updatedAt = Date()
                 self.isScanning = false
-                self.rebuildReport()
+                if shouldAggregate {
+                    self.updatedAt = now
+                    // Re-aggregate only if user switched period/agent while scan was in flight.
+                    if self.selectedPeriod == period && self.selectedAgent == filterAgent,
+                       let nextReport, let nextToday {
+                        self.report = nextReport
+                        self.todayReport = nextToday
+                    } else {
+                        self.rebuildReport()
+                    }
+                }
             }
         }
     }

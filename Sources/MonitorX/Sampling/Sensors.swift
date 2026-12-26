@@ -24,7 +24,10 @@ final class SMCReader {
 
     private struct Meta { var size: UInt32; var type: UInt32 }
     private var metaCache: [UInt32: Meta] = [:]
+    private var missingKeys = Set<UInt32>()
     private var temperatureKeys: [String]?
+    private var fanCount: Int?
+    private var fanLimits: [Int: (min: Double, max: Double)] = [:]
 
     init?() {
         guard MemoryLayout<Param>.stride == 80 else { return nil }
@@ -55,10 +58,14 @@ final class SMCReader {
 
     private func meta(_ code: UInt32) -> Meta? {
         if let m = metaCache[code] { return m }
+        if missingKeys.contains(code) { return nil }
         var input = Param()
         input.key = code
         input.data8 = 9 // read key info
-        guard let out = call(&input) else { return nil }
+        guard let out = call(&input), out.keyInfo.dataSize > 0 else {
+            missingKeys.insert(code)
+            return nil
+        }
         let m = Meta(size: out.keyInfo.dataSize, type: out.keyInfo.dataType)
         metaCache[code] = m
         return m
@@ -142,12 +149,26 @@ final class SMCReader {
         else if !cpuARM.isEmpty { s.cpuTemp = cpuARM.reduce(0, +) / Double(cpuARM.count) }
         s.gpuTemp = temp(["TGDD", "TG0P", "TG0D", "Tg05", "Tg0D", "Tg0L", "Tg0T"]).max()
 
-        if let n = value("FNum"), n >= 1 {
-            for i in 0..<min(Int(n), 6) {
+        let count: Int
+        if let cached = fanCount {
+            count = cached
+        } else {
+            count = min(Int(value("FNum") ?? 0), 6)
+            fanCount = count
+        }
+        if count >= 1 {
+            for i in 0..<count {
                 guard let rpm = value("F\(i)Ac") else { continue }
-                let lo = value("F\(i)Mn") ?? 0
-                let hi = value("F\(i)Mx") ?? max(lo, rpm)
-                s.fans.append(FanReading(id: i, count: Int(n), rpm: rpm, min: lo, max: hi))
+                let limits: (min: Double, max: Double)
+                if let cached = fanLimits[i] {
+                    limits = cached
+                } else {
+                    let lo = value("F\(i)Mn") ?? 0
+                    let hi = value("F\(i)Mx") ?? max(lo, rpm)
+                    limits = (lo, hi)
+                    fanLimits[i] = limits
+                }
+                s.fans.append(FanReading(id: i, count: count, rpm: rpm, min: limits.min, max: max(limits.max, rpm)))
             }
         }
         return s

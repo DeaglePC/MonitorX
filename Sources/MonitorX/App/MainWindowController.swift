@@ -91,4 +91,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         hide()
         return false
     }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        guard window.isVisible else { return }
+        let onscreen = window.occlusionState.contains(.visible)
+        monitor.setDetailActive(onscreen, source: .mainWindow)
+    }
 }

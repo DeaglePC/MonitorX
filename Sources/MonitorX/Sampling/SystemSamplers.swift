@@ -5,7 +5,8 @@ import IOKit
 // MARK: - CPU
 
 final class CPUSampler {
-    private var prev: [[UInt32]] = []
+    private var prev: [UInt32] = []
+    private var cur: [UInt32] = []
 
     func sample() -> CPUStats {
         var numCPU: natural_t = 0
@@ -18,22 +19,33 @@ final class CPUSampler {
                           vm_size_t(infoCount) * vm_size_t(MemoryLayout<integer_t>.stride))
         }
 
+        let coreCount = Int(numCPU)
         let states = Int(CPU_STATE_MAX)
-        var cur: [[UInt32]] = []
-        for i in 0..<Int(numCPU) {
-            cur.append((0..<states).map { UInt32(bitPattern: info[states * i + $0]) })
+        let totalCount = coreCount * states
+        if cur.count != totalCount {
+            cur = [UInt32](repeating: 0, count: totalCount)
         }
-        defer { prev = cur }
+        for i in 0..<totalCount {
+            cur[i] = UInt32(bitPattern: info[i])
+        }
+        defer { swap(&prev, &cur) }
 
         var stats = CPUStats()
-        guard prev.count == cur.count else { return stats }
+        guard prev.count == totalCount else { return stats }
 
+        stats.perCore.reserveCapacity(coreCount)
         var tUser = 0.0, tSys = 0.0, tIdle = 0.0
-        for i in 0..<cur.count {
-            let u = Double(cur[i][Int(CPU_STATE_USER)] &- prev[i][Int(CPU_STATE_USER)])
-            let s = Double(cur[i][Int(CPU_STATE_SYSTEM)] &- prev[i][Int(CPU_STATE_SYSTEM)])
-            let n = Double(cur[i][Int(CPU_STATE_NICE)] &- prev[i][Int(CPU_STATE_NICE)])
-            let d = Double(cur[i][Int(CPU_STATE_IDLE)] &- prev[i][Int(CPU_STATE_IDLE)])
+        let userIdx = Int(CPU_STATE_USER)
+        let sysIdx = Int(CPU_STATE_SYSTEM)
+        let niceIdx = Int(CPU_STATE_NICE)
+        let idleIdx = Int(CPU_STATE_IDLE)
+
+        for i in 0..<coreCount {
+            let base = i * states
+            let u = Double(cur[base + userIdx] &- prev[base + userIdx])
+            let s = Double(cur[base + sysIdx] &- prev[base + sysIdx])
+            let n = Double(cur[base + niceIdx] &- prev[base + niceIdx])
+            let d = Double(cur[base + idleIdx] &- prev[base + idleIdx])
             let all = u + s + n + d
             stats.perCore.append(all > 0 ? (u + s + n) / all : 0)
             tUser += u + n; tSys += s; tIdle += d
@@ -44,9 +56,11 @@ final class CPUSampler {
             stats.system = tSys / all
             stats.total = (tUser + tSys) / all
         }
-        var l = [Double](repeating: 0, count: 3)
-        getloadavg(&l, 3)
-        stats.load = (l[0], l[1], l[2])
+        var load: (Double, Double, Double) = (0, 0, 0)
+        withUnsafeMutablePointer(to: &load) { ptr in
+            ptr.withMemoryRebound(to: Double.self, capacity: 3) { _ = getloadavg($0, 3) }
+        }
+        stats.load = load
         return stats
     }
 }
@@ -61,7 +75,7 @@ final class MemorySampler {
         return v
     }()
 
-    func sample() -> MemStats {
+    func sample(includeDetails: Bool = true) -> MemStats {
         var s = MemStats()
         s.total = total
 
@@ -82,17 +96,19 @@ final class MemorySampler {
             s.cached = (UInt64(vm.external_page_count) + purgeable) * page
         }
 
-        var swap = xsw_usage()
-        var swapSize = MemoryLayout<xsw_usage>.size
-        if sysctlbyname("vm.swapusage", &swap, &swapSize, nil, 0) == 0 {
-            s.swapUsed = swap.xsu_used
-            s.swapTotal = swap.xsu_total
-        }
+        if includeDetails {
+            var swap = xsw_usage()
+            var swapSize = MemoryLayout<xsw_usage>.size
+            if sysctlbyname("vm.swapusage", &swap, &swapSize, nil, 0) == 0 {
+                s.swapUsed = swap.xsu_used
+                s.swapTotal = swap.xsu_total
+            }
 
-        var level: Int32 = 1
-        var lsize = MemoryLayout<Int32>.size
-        if sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &lsize, nil, 0) == 0 {
-            s.pressure = Int(level)
+            var level: Int32 = 1
+            var lsize = MemoryLayout<Int32>.size
+            if sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &lsize, nil, 0) == 0 {
+                s.pressure = Int(level)
+            }
         }
         return s
     }
@@ -105,8 +121,10 @@ final class NetworkSampler {
     private var prevTime: UInt64 = 0
     private var totalDown: UInt64 = 0
     private var totalUp: UInt64 = 0
+    private var lastInterface: String = "—"
+    private var lastIP: String = "—"
 
-    func sample() -> NetStats {
+    func sample(includeIP: Bool = true) -> NetStats {
         var stats = NetStats()
         var ifap: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifap) == 0, let first = ifap else { return stats }
@@ -120,19 +138,26 @@ final class NetworkSampler {
         var ptr: UnsafeMutablePointer<ifaddrs>? = first
         while let p = ptr {
             defer { ptr = p.pointee.ifa_next }
-            let name = String(cString: p.pointee.ifa_name)
-            guard name.hasPrefix("en"), let addr = p.pointee.ifa_addr else { continue }
+            // Fast ASCII prefix check ("en") without allocating a Swift String for every interface.
+            guard let namePtr = p.pointee.ifa_name,
+                  namePtr[0] == 0x65 /* 'e' */, namePtr[1] == 0x6E /* 'n' */,
+                  let addr = p.pointee.ifa_addr else { continue }
             let flags = Int32(p.pointee.ifa_flags)
             guard flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0 else { continue }
 
-            if addr.pointee.sa_family == UInt8(AF_LINK), let data = p.pointee.ifa_data {
+            let family = addr.pointee.sa_family
+            if family == UInt8(AF_LINK), let data = p.pointee.ifa_data {
+                let name = String(cString: namePtr)
                 let d = data.assumingMemoryBound(to: if_data.self).pointee
                 raws[name] = (d.ifi_ibytes, d.ifi_obytes)
-            } else if addr.pointee.sa_family == UInt8(AF_INET) {
-                var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-                if getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
-                    let ip = String(cString: host)
-                    if !ip.hasPrefix("169.254") { ipByIface[name] = ip }
+            } else if includeIP && family == UInt8(AF_INET) {
+                var sinAddr = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+                var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+                if inet_ntop(AF_INET, &sinAddr, &buf, socklen_t(INET_ADDRSTRLEN)) != nil {
+                    let ip = String(cString: buf)
+                    if !ip.hasPrefix("169.254") {
+                        ipByIface[String(cString: namePtr)] = ip
+                    }
                 }
             }
         }
@@ -155,12 +180,19 @@ final class NetworkSampler {
         stats.totalDown = totalDown
         stats.totalUp = totalUp
 
-        // Primary interface: the one that has an IPv4 address (prefer en0).
-        let candidates = ipByIface.keys.sorted()
-        if let iface = candidates.contains("en0") ? "en0" : candidates.first {
-            stats.interface = iface
-            stats.ip = ipByIface[iface] ?? "—"
+        if includeIP {
+            // Primary interface: the one that has an IPv4 address (prefer en0).
+            let candidates = ipByIface.keys.sorted()
+            if let iface = candidates.contains("en0") ? "en0" : candidates.first {
+                lastInterface = iface
+                lastIP = ipByIface[iface] ?? "—"
+            } else {
+                lastInterface = "—"
+                lastIP = "—"
+            }
         }
+        stats.interface = lastInterface
+        stats.ip = lastIP
         return stats
     }
 }
@@ -170,21 +202,40 @@ final class NetworkSampler {
 final class DiskSampler {
     private var prev: (read: UInt64, write: UInt64)?
     private var prevTime: UInt64 = 0
+    private var cachedVolumes: [VolumeInfo] = []
+    private var lastVolumeRefresh: UInt64 = 0
+    private static let volumeRefreshIntervalNs: UInt64 = 30_000_000_000   // 30s
 
-    func sample() -> DiskStats {
+    func invalidateVolumes() {
+        lastVolumeRefresh = 0
+    }
+
+    func sample(refreshVolumes: Bool, sampleIO: Bool) -> DiskStats {
         var stats = DiskStats()
-        stats.volumes = Self.volumes()
-
-        let io = Self.ioBytes()
         let now = DispatchTime.now().uptimeNanoseconds
-        if let p = prev, prevTime > 0 {
-            let dt = Double(now - prevTime) / 1e9
-            if dt > 0 {
-                stats.readRate = Double(io.read &- p.read) / dt
-                stats.writeRate = Double(io.write &- p.write) / dt
-            }
+
+        // `mountedVolumeURLs` with `.volumeAvailableCapacityForImportantUsageKey` triggers CacheDelete XPC + IOKit.
+        // Only query volumes when the UI needs them and throttle to every 30s (or on mount/unmount).
+        if refreshVolumes && (cachedVolumes.isEmpty || lastVolumeRefresh == 0 || now &- lastVolumeRefresh >= Self.volumeRefreshIntervalNs) {
+            cachedVolumes = Self.volumes()
+            lastVolumeRefresh = now
         }
-        prev = io; prevTime = now
+        stats.volumes = cachedVolumes
+
+        if sampleIO {
+            let io = Self.ioBytes()
+            if let p = prev, prevTime > 0 {
+                let dt = Double(now - prevTime) / 1e9
+                if dt > 0 {
+                    stats.readRate = Double(io.read &- p.read) / dt
+                    stats.writeRate = Double(io.write &- p.write) / dt
+                }
+            }
+            prev = io; prevTime = now
+        } else {
+            // Reset baseline when paused so resuming doesn't report an artificial spike.
+            prev = nil; prevTime = 0
+        }
         return stats
     }
 

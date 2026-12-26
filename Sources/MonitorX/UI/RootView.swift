@@ -13,6 +13,7 @@ struct RootView: View {
     @Environment(Settings.self) private var settings
     @Environment(SystemMonitor.self) private var monitor
     @Environment(PanelState.self) private var state
+    @Environment(\.colorScheme) private var scheme
     @Namespace private var tabNS
     @State private var hoveredTab: Tab?
     @State private var tabBarSize: CGSize = .zero
@@ -37,6 +38,8 @@ struct RootView: View {
             GeometryReader { geometry in
                 content.environment(\.monitoringWidth, geometry.size.width)
             }
+            .onAppear { monitor.setActiveTab(state.tab) }
+            .onChange(of: state.tab) { _, newTab in monitor.setActiveTab(newTab) }
         } else {
             Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -44,10 +47,14 @@ struct RootView: View {
 
     private var content: some View {
         ZStack(alignment: .topTrailing) {
-            // Soft tint that follows the current page.
-            LinearGradient(colors: [tab.accent.opacity(0.20), .clear], startPoint: .top, endPoint: .center)
-                .ignoresSafeArea()
-                .animation(.smooth(duration: 0.5), value: tab)
+            // Soft ambient tint that follows the current page (restrained in Light Mode, luminous in Dark Mode).
+            LinearGradient(
+                colors: [tab.accent.opacity(scheme == .dark ? 0.18 : 0.09), .clear],
+                startPoint: .top,
+                endPoint: UnitPoint(x: 0.5, y: scheme == .dark ? 0.48 : 0.36)
+            )
+            .ignoresSafeArea()
+            .animation(.smooth(duration: 0.5), value: tab)
 
             tab.page(go: select)
             .id(tab)

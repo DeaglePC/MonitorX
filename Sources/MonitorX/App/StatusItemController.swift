@@ -7,6 +7,9 @@ final class StatusItemController: NSObject {
     private let settings: Settings
     private let panel: PanelController
     private let mainWindow: MainWindowController
+    private var lastRendered: RenderedState?
+    private var lastToolTip: String?
+    private var lastMenuBarNeeds: (disk: Bool, sensors: Bool)?
 
     init(monitor: SystemMonitor, settings: Settings, panel: PanelController, mainWindow: MainWindowController) {
         self.monitor = monitor
@@ -23,6 +26,7 @@ final class StatusItemController: NSObject {
         }
         monitor.onUpdate = { [weak self] in self?.refresh() }
         monitor.codexUsage.onUpdate = { [weak self] in self?.refresh() }
+        monitor.claudeUsage.onUpdate = { [weak self] in self?.refresh() }
         monitor.antigravityUsage.onUpdate = { [weak self] in self?.refresh() }
         refresh()
     }
@@ -55,20 +59,24 @@ final class StatusItemController: NSObject {
 
     // MARK: rendering
 
-    private struct Segment {
+    private struct Segment: Equatable {
         var label: String?
         var lines: [String]
         var widthSample: String
     }
 
+    private enum RenderedState: Equatable {
+        case compactIcon
+        case segments([Segment])
+    }
+
     func refresh() {
-        if settings.showClaudeUsage || settings.showClaudeInMenuBar { monitor.claudeUsage.refresh() }
         let wantsClaude = settings.showClaudeInMenuBar && monitor.claudeUsage.isConnected
         let wantsCodex = settings.showCodexInMenuBar
         let wantsAntigravity = settings.showAntigravityInMenuBar
+        monitor.claudeUsage.setEnabled(settings.showClaudeUsage || settings.showClaudeInMenuBar)
         monitor.codexUsage.setEnabled(settings.showCodexUsage || wantsCodex)
         monitor.antigravityUsage.setEnabled(settings.showAntigravityUsage || wantsAntigravity)
-        monitor.agentTokens.setEnabled(Edition.hasAgentTokens)
         let mode = settings.quotaDisplayMode
         var segs: [Segment] = []
         let codexSegment = Segment(label: "CODEX", lines: [monitor.codexUsage.menuBarRemaining.map {
@@ -101,7 +109,6 @@ final class StatusItemController: NSObject {
         }
         let wantsTemp = Edition.hasSensors && settings.showTemperature
         let wantsFan = Edition.hasSensors && settings.showFan
-        monitor.setMenuBarSensors(wantsTemp || wantsFan)
         if wantsTemp {
             segs.append(Segment(label: "TEMP", lines: [monitor.sensors.cpuTemp.map { "\(Int($0.rounded()))°" } ?? "–"],
                                 widthSample: "100°"))
@@ -117,24 +124,50 @@ final class StatusItemController: NSObject {
         let screen = button.window?.screen ?? NSScreen.main
         let compact = settings.menuBarAppearance == .compact ||
             (settings.menuBarAppearance == .automatic && (screen?.safeAreaInsets.top ?? 0) > 0)
+
+        let nextRendered: RenderedState
+        let diskShownInBar: Bool
+        let sensorsShownInBar: Bool
         if compact && (wantsCodex || wantsClaude || wantsAntigravity) && settings.menuBarAppearance != .compact {
             // Keep the requested quota visible while omitting wider system metrics on a notched screen.
-            statusItem.length = NSStatusItem.variableLength
-            button.image = Self.render(
+            nextRendered = .segments(
                 (wantsCodex ? [codexSegment] : []) +
                 (wantsClaude ? [claudeSegment] : []) +
                 (wantsAntigravity ? [antigravitySegment] : [])
             )
+            diskShownInBar = false
+            sensorsShownInBar = false
         } else if segs.isEmpty || compact {
-            statusItem.length = NSStatusItem.squareLength
-            button.image = Self.compactMenuBarIcon
+            nextRendered = .compactIcon
+            diskShownInBar = false
+            sensorsShownInBar = false
         } else {
-            statusItem.length = NSStatusItem.variableLength
-            button.image = Self.render(segs)
+            nextRendered = .segments(segs)
+            diskShownInBar = settings.showDisk
+            sensorsShownInBar = wantsTemp || wantsFan
         }
-        button.toolTip = L("CPU %1$@ · Memory %2$@ · ↓%3$@ ↑%4$@",
-                           Fmt.percent(monitor.cpu.total), Fmt.percent(monitor.mem.usedFraction),
-                           Fmt.rate(monitor.net.downRate), Fmt.rate(monitor.net.upRate))
+
+        if lastMenuBarNeeds?.disk != diskShownInBar || lastMenuBarNeeds?.sensors != sensorsShownInBar {
+            lastMenuBarNeeds = (diskShownInBar, sensorsShownInBar)
+            monitor.setMenuBarNeeds(disk: diskShownInBar, sensors: sensorsShownInBar)
+        }
+
+        if nextRendered != lastRendered {
+            lastRendered = nextRendered
+            switch nextRendered {
+            case .compactIcon:
+                statusItem.length = NSStatusItem.squareLength
+                button.image = Self.compactMenuBarIcon
+            case .segments(let visibleSegs):
+                statusItem.length = NSStatusItem.variableLength
+                button.image = Self.render(visibleSegs)
+            }
+        }
+
+        var tip = L("CPU %1$@ · Memory %2$@ · ↓%3$@ ↑%4$@",
+                    Fmt.percent(monitor.cpu.total), Fmt.percent(monitor.mem.usedFraction),
+                    Fmt.rate(monitor.net.downRate), Fmt.rate(monitor.net.upRate))
+        let dateStyle = Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale)
         if wantsCodex {
             var lines = [L("Codex Usage")]
             for bucket in monitor.codexUsage.buckets {
@@ -149,23 +182,23 @@ final class StatusItemController: NSObject {
             if monitor.codexUsage.errorKey != nil { lines.append(monitor.codexUsage.errorMessage) }
             else if monitor.codexUsage.isStale && monitor.codexUsage.updatedAt != nil { lines.append(L("Last reading (may be outdated)")) }
             if let date = monitor.codexUsage.updatedAt {
-                lines.append(L("Updated: %@", date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))))
+                lines.append(L("Updated: %@", date.formatted(dateStyle)))
             }
-            button.toolTip = (button.toolTip ?? "") + "\n\n" + lines.joined(separator: "\n")
+            tip += "\n\n" + lines.joined(separator: "\n")
         }
         if wantsClaude {
             var lines = [L("Claude Usage")]
             for window in monitor.claudeUsage.windows {
                 lines.append(window.duration + " · " + mode.label(fromRemaining: window.remaining))
                 if let reset = window.resetsAt {
-                    lines.append(L("Resets: %@", Date(timeIntervalSince1970: reset).formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))))
+                    lines.append(L("Resets: %@", Date(timeIntervalSince1970: reset).formatted(dateStyle)))
                 }
             }
             if let snapshot = monitor.claudeUsage.snapshot {
                 if monitor.claudeUsage.isStale { lines.append(L("Last reading (may be outdated)")) }
-                lines.append(L("Updated: %@", Date(timeIntervalSince1970: snapshot.updatedAt).formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))))
+                lines.append(L("Updated: %@", Date(timeIntervalSince1970: snapshot.updatedAt).formatted(dateStyle)))
             } else { lines.append(Edition.isAppStore ? L("Connect a quota snapshot file to view usage.") : L("Start a Claude Code conversation to update usage.")) }
-            button.toolTip = (button.toolTip ?? "") + "\n\n" + lines.joined(separator: "\n")
+            tip += "\n\n" + lines.joined(separator: "\n")
         }
         if wantsAntigravity {
             var lines = [L("Antigravity Usage")]
@@ -181,9 +214,13 @@ final class StatusItemController: NSObject {
             if monitor.antigravityUsage.errorKey != nil { lines.append(monitor.antigravityUsage.errorMessage) }
             else if monitor.antigravityUsage.isStale && monitor.antigravityUsage.updatedAt != nil { lines.append(L("Last reading (may be outdated)")) }
             if let date = monitor.antigravityUsage.updatedAt {
-                lines.append(L("Updated: %@", date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Localizer.shared.locale))))
+                lines.append(L("Updated: %@", date.formatted(dateStyle)))
             }
-            button.toolTip = (button.toolTip ?? "") + "\n\n" + lines.joined(separator: "\n")
+            tip += "\n\n" + lines.joined(separator: "\n")
+        }
+        if tip != lastToolTip {
+            lastToolTip = tip
+            button.toolTip = tip
         }
     }
 
@@ -237,10 +274,14 @@ final class StatusItemController: NSObject {
         return img
     }()
 
+    private static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+    private static let smallFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold)
+    private static let labelFont = NSFont.systemFont(ofSize: 7.5, weight: .bold)
+
     private static func render(_ segs: [Segment]) -> NSImage {
-        let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
-        let smallFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold)
-        let labelFont = NSFont.systemFont(ofSize: 7.5, weight: .bold)
+        let valueFont = Self.valueFont
+        let smallFont = Self.smallFont
+        let labelFont = Self.labelFont
         let height: CGFloat = 22
         let gap: CGFloat = 9
 

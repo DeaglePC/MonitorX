@@ -148,26 +148,142 @@ final class ClaudeUsageMonitor {
     #endif
     @ObservationIgnored private var isCheckingSetup = false
     @ObservationIgnored private var lastSetupCheck = Date.distantPast
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var enabled = false
+    @ObservationIgnored private var lastSnapshotStamp: (mtime: Double, size: Int64)?
+    @ObservationIgnored private var lastConnectedCheck = Date.distantPast
+    @ObservationIgnored private var cachedBridgeConnected = false
+    @ObservationIgnored private var isRefreshingBackground = false
+    @ObservationIgnored var onUpdate: (() -> Void)?
     var windows: [CodexLimitWindow] { snapshot?.quotaWindows ?? [] }
     var isStale: Bool {
         guard let snapshot else { return true }
         return connectionFailed || Date().timeIntervalSince1970 - snapshot.updatedAt > 15 * 60 || windows.contains { $0.resetsAt.map { $0 <= Date().timeIntervalSince1970 } ?? false }
     }
     var menuBarRemaining: Double? { windows.compactMap(\.remaining).min() }
+
+    func setEnabled(_ on: Bool) {
+        guard enabled != on else { return }
+        enabled = on
+        timer?.invalidate()
+        timer = nil
+        if on {
+            refreshBackground(force: true)
+            let interval: TimeInterval = Edition.isAppStore ? 10 : 15
+            timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+                self?.refreshBackground(force: false)
+            }
+            timer?.tolerance = interval * 0.25
+        }
+    }
+
+    func shutdown() {
+        setEnabled(false)
+    }
+
     func refresh() {
+        lastSnapshotStamp = nil
+        lastConnectedCheck = .distantPast
+        refreshBackground(force: true)
+    }
+
+    private func refreshBackground(force: Bool) {
         #if APPSTORE
-        isConnected = fileAccess.isConnected
-        if !isConnected { snapshot = nil; connectionFailed = false; return }
-        do {
-            snapshot = try QuotaSnapshotFile.claude(fileAccess.read())
-            connectionFailed = false
-        } catch { connectionFailed = true }
+        let connected = fileAccess.isConnected
+        if isConnected != connected {
+            isConnected = connected
+            onUpdate?()
+        }
+        if !connected {
+            if snapshot != nil || connectionFailed {
+                snapshot = nil
+                connectionFailed = false
+                onUpdate?()
+            }
+            return
+        }
+        guard !isRefreshingBackground else { return }
+        isRefreshingBackground = true
+        let access = fileAccess
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let result = Result { try QuotaSnapshotFile.claude(access.read()) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isRefreshingBackground = false
+                switch result {
+                case .success(let snap):
+                    let changed = self.snapshot?.updatedAt != snap.updatedAt || self.connectionFailed
+                    self.snapshot = snap
+                    self.connectionFailed = false
+                    if changed { self.onUpdate?() }
+                case .failure:
+                    if !self.connectionFailed {
+                        self.connectionFailed = true
+                        self.onUpdate?()
+                    }
+                }
+            }
+        }
         #else
-        isConnected = usesOAuth || ClaudeUsageBridge.connected()
-        if usesOAuth { queryOAuth(); return }
-        if !isConnected { snapshot = nil; return }
-        checkSetup()
-        snapshot = (try? Data(contentsOf: ClaudeUsageBridge.snapshotURL)).flatMap { try? JSONDecoder().decode(ClaudeQuotaSnapshot.self, from: $0) }
+        if usesOAuth {
+            if !isConnected { isConnected = true; onUpdate?() }
+            queryOAuth(force: force)
+            return
+        }
+        guard !isRefreshingBackground else { return }
+        isRefreshingBackground = true
+        let shouldCheckBridge = force || Date().timeIntervalSince(lastConnectedCheck) >= 30
+        let prevConnected = cachedBridgeConnected
+        let prevStamp = lastSnapshotStamp
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let connected = shouldCheckBridge ? ClaudeUsageBridge.connected() : prevConnected
+            var nextStamp = prevStamp
+            var decoded: ClaudeQuotaSnapshot? = nil
+            var snapshotChanged = false
+
+            if connected {
+                var st = stat()
+                let url = ClaudeUsageBridge.snapshotURL
+                if stat(url.path, &st) == 0 {
+                    let mtime = Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) * 1e-9
+                    let size = Int64(st.st_size)
+                    if force || prevStamp == nil || abs(prevStamp!.mtime - mtime) > 0.001 || prevStamp!.size != size {
+                        nextStamp = (mtime, size)
+                        decoded = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(ClaudeQuotaSnapshot.self, from: $0) }
+                        snapshotChanged = true
+                    }
+                } else if prevStamp != nil {
+                    nextStamp = nil
+                    snapshotChanged = true
+                }
+            }
+
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isRefreshingBackground = false
+                if shouldCheckBridge {
+                    self.lastConnectedCheck = Date()
+                    self.cachedBridgeConnected = connected
+                }
+                let connChanged = self.isConnected != connected
+                self.isConnected = connected
+                if !connected {
+                    let hadSnap = self.snapshot != nil
+                    self.snapshot = nil
+                    self.lastSnapshotStamp = nil
+                    if connChanged || hadSnap { self.onUpdate?() }
+                    return
+                }
+                self.checkSetup()
+                if snapshotChanged {
+                    self.lastSnapshotStamp = nextStamp
+                    self.snapshot = decoded
+                    self.onUpdate?()
+                } else if connChanged {
+                    self.onUpdate?()
+                }
+            }
+        }
         #endif
     }
     func checkSetup(force: Bool = false) {
@@ -230,6 +346,11 @@ final class ClaudeUsageMonitor {
             do { try ClaudeUsageBridge.disconnect(); connectionFailed = false }
             catch { connectionFailed = true }
         }
+        if !connectionFailed {
+            isConnected = false
+            snapshot = nil
+            onUpdate?()
+        }
         #endif
         refresh()
     }
@@ -265,6 +386,7 @@ final class ClaudeUsageMonitor {
                     default: self.errorKey = "Couldn't query Claude usage. Try again later."
                     }
                 }
+                self.onUpdate?()
             }
         }
     }

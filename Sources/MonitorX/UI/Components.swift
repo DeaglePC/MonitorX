@@ -4,21 +4,30 @@ import AppKit
 // MARK: - Theme
 
 enum Theme {
-    static let cpu = Color(red: 0.25, green: 0.52, blue: 1.00)
-    static let cpu2 = Color(red: 0.35, green: 0.85, blue: 1.00)
-    static let mem = Color(red: 0.68, green: 0.36, blue: 1.00)
-    static let mem2 = Color(red: 1.00, green: 0.42, blue: 0.72)
-    static let down = Color(red: 0.16, green: 0.82, blue: 0.52)
-    static let down2 = Color(red: 0.45, green: 0.95, blue: 0.75)
-    static let up = Color(red: 0.20, green: 0.75, blue: 1.00)
-    static let disk = Color(red: 1.00, green: 0.58, blue: 0.18)
-    static let disk2 = Color(red: 1.00, green: 0.82, blue: 0.25)
-    static let temp = Color(red: 0.98, green: 0.32, blue: 0.38)
-    static let temp2 = Color(red: 1.00, green: 0.58, blue: 0.42)
-    static let hw = Color(red: 0.42, green: 0.45, blue: 1.00)
-    static let hw2 = Color(red: 0.65, green: 0.60, blue: 1.00)
-    static let tokens = Color(red: 0.34, green: 0.44, blue: 0.98)
-    static let tokens2 = Color(red: 0.58, green: 0.42, blue: 1.00)
+    /// Returns a deeper, higher-contrast color in Light Mode and a vibrant luminous tone in Dark Mode.
+    static func adaptive(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let c = isDark ? dark : light
+            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
+        })
+    }
+
+    static let cpu = adaptive(light: (0.15, 0.44, 0.94), dark: (0.28, 0.56, 1.00))
+    static let cpu2 = adaptive(light: (0.08, 0.60, 0.84), dark: (0.35, 0.85, 1.00))
+    static let mem = adaptive(light: (0.54, 0.28, 0.90), dark: (0.70, 0.40, 1.00))
+    static let mem2 = adaptive(light: (0.85, 0.25, 0.56), dark: (1.00, 0.44, 0.74))
+    static let down = adaptive(light: (0.06, 0.62, 0.36), dark: (0.18, 0.84, 0.54))
+    static let down2 = adaptive(light: (0.14, 0.74, 0.48), dark: (0.45, 0.95, 0.75))
+    static let up = adaptive(light: (0.05, 0.52, 0.85), dark: (0.24, 0.77, 1.00))
+    static let disk = adaptive(light: (0.84, 0.40, 0.04), dark: (1.00, 0.60, 0.20))
+    static let disk2 = adaptive(light: (0.78, 0.52, 0.04), dark: (1.00, 0.82, 0.26))
+    static let temp = adaptive(light: (0.86, 0.20, 0.26), dark: (0.98, 0.34, 0.40))
+    static let temp2 = adaptive(light: (0.90, 0.40, 0.24), dark: (1.00, 0.58, 0.42))
+    static let hw = adaptive(light: (0.32, 0.36, 0.88), dark: (0.48, 0.52, 1.00))
+    static let hw2 = adaptive(light: (0.48, 0.44, 0.92), dark: (0.66, 0.62, 1.00))
+    static let tokens = adaptive(light: (0.29, 0.36, 0.90), dark: (0.44, 0.54, 1.00))
+    static let tokens2 = adaptive(light: (0.48, 0.34, 0.92), dark: (0.62, 0.46, 1.00))
 
     /// Bars stay calm until a process gets heavy, then warm up so hot spots pop out.
     static func heat(_ severity: Double, base: Color) -> Color {
@@ -119,21 +128,178 @@ extension EnvironmentValues {
 }
 
 /// A page's scroll container; in snapshot mode the content is laid out at its full height instead.
+/// Uses `.scrollIndicators(.never)` to avoid macOS legacy 17pt scrollbar gutters when a mouse is connected,
+/// paired with a refined auto-fading floating pill indicator that supports hover-expand and drag-to-scroll.
 struct PageScroll<Content: View>: View {
     @Environment(\.isSnapshot) private var isSnapshot
+    @Environment(\.colorScheme) private var scheme
     @ViewBuilder var content: Content
+
+    @State private var scrollPosition = ScrollPosition(edge: .top)
+    @State private var metrics = ScrollMetrics()
+    @State private var hasMeasured = false
+    @State private var isVisible = false
+    @State private var isHovering = false
+    @State private var isDragging = false
+    @State private var dragGrabOffset: CGFloat?
+    @State private var hideTask: Task<Void, Never>?
+
+    private struct ScrollMetrics: Equatable {
+        var offset: CGFloat = 0
+        var contentHeight: CGFloat = 0
+        var containerHeight: CGFloat = 0
+
+        var maxScroll: CGFloat { max(0, contentHeight - containerHeight) }
+        var isScrollable: Bool { maxScroll > 2 }
+    }
 
     var body: some View {
         if isSnapshot {
             content.fixedSize(horizontal: false, vertical: true)
         } else {
-            if #available(macOS 26.0, *) {
-                ScrollView { content }
-                    .scrollIndicators(.hidden)
-                    .scrollEdgeEffectStyle(.soft, for: .bottom)
-            } else {
-                ScrollView { content }.scrollIndicators(.hidden)
+            ScrollView(.vertical, showsIndicators: false) { content }
+                .scrollPosition($scrollPosition)
+                .scrollIndicators(.never)
+                .scrollEdgeEffectStyle(.soft, for: .bottom)
+                .onScrollGeometryChange(for: ScrollMetrics.self) { geo in
+                    ScrollMetrics(
+                        offset: (geo.contentOffset.y * 2).rounded() / 2,
+                        contentHeight: (geo.contentSize.height * 2).rounded() / 2,
+                        containerHeight: (geo.containerSize.height * 2).rounded() / 2
+                    )
+                } action: { old, new in
+                    let moved = hasMeasured && abs(new.offset - old.offset) > 0.5
+                    metrics = new
+                    hasMeasured = true
+                    if !new.isScrollable {
+                        hideTask?.cancel()
+                        isVisible = false
+                    } else if moved {
+                        revealIndicator()
+                    }
+                }
+                .overlay(alignment: .trailing) {
+                    if metrics.isScrollable {
+                        floatingScrollbar
+                    }
+                }
+                .onDisappear {
+                    hideTask?.cancel()
+                    hideTask = nil
+                }
+        }
+    }
+
+    private var floatingScrollbar: some View {
+        GeometryReader { geo in
+            let trackTop: CGFloat = 10
+            let trackBottom: CGFloat = 8
+            let trackHeight = max(24, geo.size.height - trackTop - trackBottom)
+            let maxScroll = max(1, metrics.maxScroll)
+            let progress = min(max(metrics.offset / maxScroll, 0), 1)
+            let overscroll: CGFloat = metrics.offset < 0
+                ? -metrics.offset
+                : (metrics.offset > maxScroll ? metrics.offset - maxScroll : 0)
+
+            let visibleRatio = min(1, max(0.08, metrics.containerHeight / max(metrics.contentHeight, 1)))
+            let baseThumbHeight = min(trackHeight, max(30, trackHeight * visibleRatio))
+            let thumbHeight = max(18, baseThumbHeight - overscroll * 0.35)
+            let travel = max(0, trackHeight - thumbHeight)
+            let thumbY = progress * travel
+
+            let expanded = isHovering || isDragging
+            let thumbWidth: CGFloat = isDragging ? 6.0 : (isHovering ? 5.2 : 3.5)
+            let thumbColor: Color = {
+                if scheme == .dark {
+                    return Color.white.opacity(isDragging ? 0.56 : (isHovering ? 0.42 : 0.28))
+                } else {
+                    return Color.black.opacity(isDragging ? 0.44 : (isHovering ? 0.32 : 0.22))
+                }
+            }()
+            let rimColor: Color = scheme == .dark ? Color.white.opacity(0.18) : Color.white.opacity(0.38)
+            let showTrack = isVisible && expanded
+
+            ZStack(alignment: .topTrailing) {
+                // Subtle pill track only while hovering or dragging the edge
+                Capsule()
+                    .fill(Color.primary.opacity(scheme == .dark ? 0.08 : 0.055))
+                    .frame(width: thumbWidth + 3, height: trackHeight)
+                    .padding(.top, trackTop)
+                    .padding(.trailing, 2.5)
+                    .opacity(showTrack ? 1 : 0)
+
+                // Floating capsule thumb
+                Capsule()
+                    .fill(thumbColor)
+                    .overlay {
+                        Capsule().strokeBorder(rimColor, lineWidth: 0.5)
+                    }
+                    .frame(width: thumbWidth, height: thumbHeight)
+                    .offset(y: trackTop + thumbY)
+                    .padding(.trailing, 4)
+                    .opacity(isVisible ? 1 : 0)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .contentShape(Rectangle())
+            .animation(.easeOut(duration: isVisible ? 0.14 : 0.32), value: isVisible)
+            .animation(.spring(duration: 0.22, bounce: 0.15), value: expanded)
+            .animation(.easeOut(duration: 0.12), value: isDragging)
+            .onHover { over in
+                isHovering = over
+                if over {
+                    hideTask?.cancel()
+                    isVisible = true
+                } else if !isDragging {
+                    scheduleHide(delayMs: 450)
+                }
+            }
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                    .onChanged { value in
+                        hideTask?.cancel()
+                        isVisible = true
+                        isDragging = true
+
+                        let localY = value.location.y - trackTop
+                        if dragGrabOffset == nil {
+                            let startY = value.startLocation.y - trackTop
+                            if startY >= thumbY - 6 && startY <= thumbY + thumbHeight + 6 {
+                                dragGrabOffset = startY - thumbY
+                            } else {
+                                dragGrabOffset = thumbHeight / 2
+                            }
+                        }
+
+                        let grab = dragGrabOffset ?? (thumbHeight / 2)
+                        let desiredThumbY = min(max(localY - grab, 0), travel)
+                        let fraction = travel > 0 ? (desiredThumbY / travel) : 0
+                        scrollPosition.scrollTo(y: fraction * maxScroll)
+                    }
+                    .onEnded { _ in
+                        dragGrabOffset = nil
+                        isDragging = false
+                        if !isHovering {
+                            scheduleHide(delayMs: 700)
+                        }
+                    }
+            )
+        }
+        .frame(width: 14)
+    }
+
+    private func revealIndicator() {
+        isVisible = true
+        if !isHovering && !isDragging {
+            scheduleHide(delayMs: 850)
+        }
+    }
+
+    private func scheduleHide(delayMs: Int) {
+        hideTask?.cancel()
+        hideTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            guard !Task.isCancelled, !isHovering, !isDragging else { return }
+            isVisible = false
         }
     }
 }
@@ -149,13 +315,17 @@ private struct GlassSurface: ViewModifier {
     @Environment(\.isSnapshot) private var isSnapshot
     @Environment(\.colorScheme) private var scheme
 
+    private var effectiveTintOpacity: Double {
+        scheme == .dark ? tintOpacity : tintOpacity * 0.42
+    }
+
     func body(content: Content) -> some View {
         if isSnapshot {
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             content
                 .background {
-                    shape.fill(scheme == .dark ? Color.white.opacity(0.07) : Color.white.opacity(0.72))
-                    if let tint { shape.fill(tint.opacity(tintOpacity)) }
+                    shape.fill(scheme == .dark ? Color.white.opacity(0.07) : Color.white.opacity(0.80))
+                    if let tint { shape.fill(tint.opacity(effectiveTintOpacity)) }
                 }
                 .overlay(shape.strokeBorder(Color.primary.opacity(scheme == .dark ? 0.10 : 0.06), lineWidth: 0.7))
         } else {
@@ -164,7 +334,7 @@ private struct GlassSurface: ViewModifier {
     }
 
     private var glass: Glass {
-        let g = tint.map { Glass.regular.tint($0.opacity(tintOpacity)) } ?? Glass.regular
+        let g = tint.map { Glass.regular.tint($0.opacity(effectiveTintOpacity)) } ?? Glass.regular
         return interactive ? g.interactive() : g
     }
 }
