@@ -5,7 +5,8 @@ import SwiftUI
 struct WindowLifecycleCheck {
     @MainActor static func main() {
         let defaults = UserDefaults.standard
-        let keys = ["NSWindow Frame " + MainWindowController.frameAutosaveName, "menuBarClickBehavior", "showCodexUsage", "showClaudeUsage"]
+        let keys = ["NSWindow Frame " + MainWindowController.frameAutosaveName, "menuBarClickBehavior",
+                    "language", "showCodexUsage", "showClaudeUsage"]
         let previous = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, previous) {
@@ -31,6 +32,17 @@ struct WindowLifecycleCheck {
         }
         precondition(window.isVisible, "Launch must show the main window without --show")
         precondition(app.activationPolicy() == .regular, "Visible window must have a Dock entry")
+        #if !APPSTORE
+        guard let menu = app.mainMenu?.items.first?.submenu,
+              let update = menu.item(withTitle: L("Check for Updates…")) else { fatalError("Missing update command") }
+        precondition(update.target === delegate && update.action == #selector(AppDelegate.checkForUpdates))
+        let language = Localizer.shared.language
+        Localizer.shared.language = language == .zhHans ? .en : .zhHans
+        menu.delegate?.menuNeedsUpdate?(menu)
+        precondition(update.title == L("Check for Updates…"), "Update command must follow language changes")
+        Localizer.shared.language = language
+        menu.delegate?.menuNeedsUpdate?(menu)
+        #endif
         precondition(window.styleMask.contains(.miniaturizable))
         precondition(window.styleMask.contains(.resizable))
         precondition(window.contentMinSize == MainWindowController.minimumContentSize,

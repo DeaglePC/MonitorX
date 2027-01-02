@@ -326,3 +326,24 @@
 "Running (%@)" = "実行中 (%@)";
 "No active sessions right now" = "現在実行中のセッションはありません";
 "LIVE" = "LIVE";
+
+/* Direct edition updates */
+"Check for Updates…" = "アップデートを確認…";
+"Checking for updates…" = "アップデートを確認中…";
+"MonitorX is up to date." = "MonitorX は最新です。";
+"MonitorX %@ is available." = "MonitorX %@ が利用可能です。";
+"Download Update" = "アップデートをダウンロード";
+"Downloading update…" = "アップデートをダウンロード中…";
+"Verifying update…" = "アップデートを検証中…";
+"MonitorX %@ is ready to install." = "MonitorX %@ をインストールできます。";
+"Install and Relaunch" = "インストールして再起動";
+"Installing update…" = "アップデートをインストール中…";
+"Open Disk Image" = "ディスクイメージを開く";
+"Automatic installation failed. Open the disk image to install manually." = "自動インストールに失敗しました。ディスクイメージを開いて手動でインストールしてください。";
+"Couldn't check for updates." = "アップデートを確認できませんでした。";
+"Couldn't download the update." = "アップデートをダウンロードできませんでした。";
+"GitHub request limit reached. Try again later." = "GitHub のリクエスト上限に達しました。しばらくしてからもう一度お試しください。";
+"Update verification failed." = "アップデートの検証に失敗しました。";
+"This update requires a newer version of macOS." = "このアップデートには新しいバージョンの macOS が必要です。";
+"Try Again" = "再試行";
+"Close" = "閉じる";

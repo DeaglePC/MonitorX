@@ -326,3 +326,24 @@
 "Running (%@)" = "Aktiv (%@)";
 "No active sessions right now" = "Derzeit keine aktiven Sitzungen";
 "LIVE" = "LIVE";
+
+/* Direct edition updates */
+"Check for Updates…" = "Nach Updates suchen…";
+"Checking for updates…" = "Suche nach Updates…";
+"MonitorX is up to date." = "MonitorX ist auf dem neuesten Stand.";
+"MonitorX %@ is available." = "MonitorX %@ ist verfügbar.";
+"Download Update" = "Update laden";
+"Downloading update…" = "Update wird geladen…";
+"Verifying update…" = "Update wird überprüft…";
+"MonitorX %@ is ready to install." = "MonitorX %@ kann jetzt installiert werden.";
+"Install and Relaunch" = "Installieren und neu starten";
+"Installing update…" = "Update wird installiert…";
+"Open Disk Image" = "Image öffnen";
+"Automatic installation failed. Open the disk image to install manually." = "Die automatische Installation ist fehlgeschlagen. Öffne für die manuelle Installation das Image.";
+"Couldn't check for updates." = "Die Suche nach Updates ist fehlgeschlagen.";
+"Couldn't download the update." = "Das Update konnte nicht geladen werden.";
+"GitHub request limit reached. Try again later." = "Das Anfragelimit von GitHub ist erreicht. Versuche es später erneut.";
+"Update verification failed." = "Die Überprüfung des Updates ist fehlgeschlagen.";
+"This update requires a newer version of macOS." = "Dieses Update erfordert eine neuere Version von macOS.";
+"Try Again" = "Erneut versuchen";
+"Close" = "Schließen";

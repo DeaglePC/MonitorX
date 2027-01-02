@@ -37,7 +37,7 @@ The hero and download section link directly to GitHub Releases, so the server do
 - Repository: https://github.com/DeaglePC/MonitorX
 - Release notes: https://github.com/DeaglePC/MonitorX/releases/latest
 - `releases.js` queries the public GitHub API for the latest stable release and updates both DMG links and the displayed version.
-- If JavaScript is disabled, the API is unavailable/rate-limited, or the release has no matching DMG, the verified v1.2.0 link in `index.html` remains available. Refresh this fallback when publishing a new release.
+- If JavaScript is disabled, the API is unavailable/rate-limited, or the release has no matching DMG, the static DMG links in `index.html` remain available. Refresh both links and the version label when publishing a new release.
 - This API request is made by the website; MonitorX system monitoring stays local; optional Codex usage monitoring lets the official local CLI query OpenAI.
 
 The `downloads/` mount remains available for optional local files, but the page's buttons no longer use it.

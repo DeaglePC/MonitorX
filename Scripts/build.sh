@@ -21,6 +21,13 @@ case "$EDITION" in
 esac
 SCRATCH="${BUILD_SCRATCH:-$SCRATCH}"
 
+# A local direct build should not offer to replace itself with its own release.
+# Explicit VERSION (including the release workflow's tag) always takes precedence.
+if [[ "$EDITION" == direct && -z "${VERSION:-}" ]]; then
+  TAG="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)"
+  if [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+){0,2}(-[a-zA-Z0-9.-]+)?$ ]]; then VERSION="${TAG#v}"; fi
+fi
+
 rm -rf "${APP:?}"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 

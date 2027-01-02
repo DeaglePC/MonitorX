@@ -51,6 +51,13 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 
     var isVisible: Bool { window.isVisible }
 
+    #if !APPSTORE
+    func showUpdates() {
+        show()
+        state.showsUpdates = true
+    }
+    #endif
+
     func show() {
         panel.hide()
         state.isOpen = true

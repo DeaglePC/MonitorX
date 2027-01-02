@@ -5,6 +5,9 @@ import SwiftUI
 final class PanelState {
     var isOpen = false
     var tab: Tab = .overview
+    #if !APPSTORE
+    var showsUpdates = false
+    #endif
     /// Set while a dialog of ours (e.g. the save panel) is up, so clicks in it don't close the panel.
     var isPresentingDialog = false
 }
@@ -35,11 +38,17 @@ struct RootView: View {
     var body: some View {
         // While the panel is hidden the whole tree is dropped so SwiftUI does no work on every sample.
         if state.isOpen {
+            #if !APPSTORE
+            @Bindable var state = state
+            #endif
             GeometryReader { geometry in
                 content.environment(\.monitoringWidth, geometry.size.width)
             }
             .onAppear { monitor.setActiveTab(state.tab) }
             .onChange(of: state.tab) { _, newTab in monitor.setActiveTab(newTab) }
+            #if !APPSTORE
+            .sheet(isPresented: $state.showsUpdates) { UpdateView() }
+            #endif
         } else {
             Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -424,6 +433,13 @@ private struct SettingsMenu: View {
                 .pickerStyle(.menu)
                 Toggle(L("Launch at Login"), isOn: Binding(get: { s.launchAtLogin }, set: { s.setLaunchAtLogin($0) }))
             }
+            #if !APPSTORE
+            Button {
+                (NSApp.delegate as? AppDelegate)?.checkForUpdates()
+            } label: {
+                Label(L("Check for Updates…"), systemImage: "arrow.down.circle")
+            }
+            #endif
             Button(L("Quit MonitorX")) { NSApp.terminate(nil) }
         } label: {
             Image(systemName: "ellipsis")

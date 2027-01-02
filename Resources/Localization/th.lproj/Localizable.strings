@@ -326,3 +326,24 @@
 "Running (%@)" = "กำลังรัน (%@)";
 "No active sessions right now" = "ไม่มีเซสชันที่กำลังทำงานอยู่";
 "LIVE" = "LIVE";
+
+/* Direct edition updates */
+"Check for Updates…" = "ตรวจสอบรายการอัปเดต…";
+"Checking for updates…" = "กำลังตรวจสอบรายการอัปเดต…";
+"MonitorX is up to date." = "MonitorX เป็นเวอร์ชันล่าสุดแล้ว";
+"MonitorX %@ is available." = "มี MonitorX %@ พร้อมให้ดาวน์โหลด";
+"Download Update" = "ดาวน์โหลดรายการอัปเดต";
+"Downloading update…" = "กำลังดาวน์โหลดรายการอัปเดต…";
+"Verifying update…" = "กำลังตรวจสอบไฟล์อัปเดต…";
+"MonitorX %@ is ready to install." = "MonitorX %@ พร้อมติดตั้งแล้ว";
+"Install and Relaunch" = "ติดตั้งและเปิดใหม่";
+"Installing update…" = "กำลังติดตั้งรายการอัปเดต…";
+"Open Disk Image" = "เปิดดิสก์อิมเมจ";
+"Automatic installation failed. Open the disk image to install manually." = "ติดตั้งอัตโนมัติไม่สำเร็จ โปรดเปิดดิสก์อิมเมจเพื่อติดตั้งด้วยตนเอง";
+"Couldn't check for updates." = "ตรวจสอบรายการอัปเดตไม่ได้";
+"Couldn't download the update." = "ดาวน์โหลดรายการอัปเดตไม่ได้";
+"GitHub request limit reached. Try again later." = "คำขอไปยัง GitHub ถึงขีดจำกัดแล้ว โปรดลองอีกครั้งภายหลัง";
+"Update verification failed." = "ตรวจสอบไฟล์อัปเดตไม่สำเร็จ";
+"This update requires a newer version of macOS." = "รายการอัปเดตนี้ต้องใช้ macOS เวอร์ชันใหม่กว่า";
+"Try Again" = "ลองอีกครั้ง";
+"Close" = "ปิด";

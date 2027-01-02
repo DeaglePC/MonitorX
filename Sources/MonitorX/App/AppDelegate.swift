@@ -1,6 +1,6 @@
 import AppKit
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let monitor = SystemMonitor()
     private let settings = Settings()
     private var panel: PanelController!
@@ -16,15 +16,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let applicationItem = NSMenuItem()
         let applicationMenu = NSMenu(title: "MonitorX")
-        applicationMenu.addItem(withTitle: L("Open MonitorX"), action: #selector(openWindow), keyEquivalent: "0").target = self
+        applicationMenu.addItem(withTitle: "", action: #selector(openWindow), keyEquivalent: "0").target = self
+        #if !APPSTORE
+        applicationMenu.addItem(withTitle: "", action: #selector(checkForUpdates), keyEquivalent: "").target = self
+        #endif
         applicationMenu.addItem(.separator())
-        applicationMenu.addItem(withTitle: L("Quit MonitorX"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        applicationMenu.addItem(withTitle: "", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        applicationMenu.delegate = self
+        menuNeedsUpdate(applicationMenu)
         applicationItem.submenu = applicationMenu
         menu.addItem(applicationItem)
         NSApp.mainMenu = menu
 
         DispatchQueue.main.async { [weak self] in
             self?.mainWindow.show()
+        }
+    }
+
+    // The application menu outlives in-app language changes.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        for item in menu.items {
+            switch item.action {
+            case #selector(openWindow): item.title = L("Open MonitorX")
+            #if !APPSTORE
+            case #selector(checkForUpdates): item.title = L("Check for Updates…")
+            #endif
+            case #selector(NSApplication.terminate(_:)): item.title = L("Quit MonitorX")
+            default: break
+            }
         }
     }
 
@@ -36,6 +55,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     @objc private func openWindow() { mainWindow.show() }
+
+    #if !APPSTORE
+    @objc func checkForUpdates() { mainWindow.showUpdates() }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        DownloadedUpdate.isInstalling ? .terminateCancel : .terminateNow
+    }
+    #endif
 
     func applicationWillTerminate(_ notification: Notification) {
         monitor.shutdown()

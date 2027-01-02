@@ -326,3 +326,24 @@
 "Running (%@)" = "Aktif (%@)";
 "No active sessions right now" = "Şu anda aktif oturum yok";
 "LIVE" = "CANLI";
+
+/* Direct edition updates */
+"Check for Updates…" = "Güncellemeleri Denetle…";
+"Checking for updates…" = "Güncellemeler denetleniyor…";
+"MonitorX is up to date." = "MonitorX güncel.";
+"MonitorX %@ is available." = "MonitorX %@ sürümü kullanılabilir.";
+"Download Update" = "Güncellemeyi İndir";
+"Downloading update…" = "Güncelleme indiriliyor…";
+"Verifying update…" = "Güncelleme doğrulanıyor…";
+"MonitorX %@ is ready to install." = "MonitorX %@ yüklemeye hazır.";
+"Install and Relaunch" = "Yükle ve Yeniden Başlat";
+"Installing update…" = "Güncelleme yükleniyor…";
+"Open Disk Image" = "Disk Görüntüsünü Aç";
+"Automatic installation failed. Open the disk image to install manually." = "Otomatik yükleme başarısız oldu. Elle yüklemek için disk görüntüsünü açın.";
+"Couldn't check for updates." = "Güncellemeler denetlenemedi.";
+"Couldn't download the update." = "Güncelleme indirilemedi.";
+"GitHub request limit reached. Try again later." = "GitHub istek sınırına ulaşıldı. Daha sonra tekrar deneyin.";
+"Update verification failed." = "Güncelleme doğrulanamadı.";
+"This update requires a newer version of macOS." = "Bu güncelleme daha yeni bir macOS sürümü gerektiriyor.";
+"Try Again" = "Tekrar Dene";
+"Close" = "Kapat";

@@ -326,3 +326,24 @@
 "Running (%@)" = "Активные (%@)";
 "No active sessions right now" = "Сейчас нет активных сессий";
 "LIVE" = "LIVE";
+
+/* Direct edition updates */
+"Check for Updates…" = "Проверить обновления…";
+"Checking for updates…" = "Проверка обновлений…";
+"MonitorX is up to date." = "Установлена последняя версия MonitorX.";
+"MonitorX %@ is available." = "Доступна версия MonitorX %@.";
+"Download Update" = "Загрузить обновление";
+"Downloading update…" = "Загрузка обновления…";
+"Verifying update…" = "Проверка файла обновления…";
+"MonitorX %@ is ready to install." = "MonitorX %@ готов к установке.";
+"Install and Relaunch" = "Установить и перезапустить";
+"Installing update…" = "Установка обновления…";
+"Open Disk Image" = "Открыть образ диска";
+"Automatic installation failed. Open the disk image to install manually." = "Не удалось установить обновление автоматически. Откройте образ диска для установки вручную.";
+"Couldn't check for updates." = "Не удалось проверить наличие обновлений.";
+"Couldn't download the update." = "Не удалось загрузить обновление.";
+"GitHub request limit reached. Try again later." = "Достигнут лимит запросов к GitHub. Повторите попытку позже.";
+"Update verification failed." = "Файл обновления не прошёл проверку.";
+"This update requires a newer version of macOS." = "Для обновления нужна более новая версия macOS.";
+"Try Again" = "Повторить";
+"Close" = "Закрыть";

@@ -39,6 +39,9 @@ final class StatusItemController: NSObject {
         if NSApp.currentEvent?.type == .rightMouseUp {
             let menu = NSMenu()
             menu.addItem(withTitle: L("Open MonitorX"), action: #selector(openPanel), keyEquivalent: "").target = self
+            #if !APPSTORE
+            menu.addItem(withTitle: L("Check for Updates…"), action: #selector(AppDelegate.checkForUpdates), keyEquivalent: "").target = NSApp.delegate
+            #endif
             menu.addItem(.separator())
             menu.addItem(withTitle: L("Quit MonitorX"), action: #selector(quit), keyEquivalent: "q").target = self
             statusItem.menu = menu

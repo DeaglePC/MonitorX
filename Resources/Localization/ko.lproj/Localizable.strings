@@ -326,3 +326,24 @@
 "Running (%@)" = "실행 중 (%@)";
 "No active sessions right now" = "현재 실행 중인 세션이 없습니다";
 "LIVE" = "LIVE";
+
+/* Direct edition updates */
+"Check for Updates…" = "업데이트 확인…";
+"Checking for updates…" = "업데이트 확인 중…";
+"MonitorX is up to date." = "MonitorX가 최신 버전입니다.";
+"MonitorX %@ is available." = "MonitorX %@ 버전을 사용할 수 있습니다.";
+"Download Update" = "업데이트 다운로드";
+"Downloading update…" = "업데이트 다운로드 중…";
+"Verifying update…" = "업데이트 검증 중…";
+"MonitorX %@ is ready to install." = "MonitorX %@ 버전을 설치할 준비가 되었습니다.";
+"Install and Relaunch" = "설치 후 다시 실행";
+"Installing update…" = "업데이트 설치 중…";
+"Open Disk Image" = "디스크 이미지 열기";
+"Automatic installation failed. Open the disk image to install manually." = "자동 설치에 실패했습니다. 디스크 이미지를 열어 직접 설치하세요.";
+"Couldn't check for updates." = "업데이트를 확인할 수 없습니다.";
+"Couldn't download the update." = "업데이트를 다운로드할 수 없습니다.";
+"GitHub request limit reached. Try again later." = "GitHub 요청 한도에 도달했습니다. 나중에 다시 시도하세요.";
+"Update verification failed." = "업데이트 검증에 실패했습니다.";
+"This update requires a newer version of macOS." = "이 업데이트에는 더 최신 버전의 macOS가 필요합니다.";
+"Try Again" = "다시 시도";
+"Close" = "닫기";

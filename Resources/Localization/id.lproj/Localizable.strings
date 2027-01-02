@@ -326,3 +326,24 @@
 "Running (%@)" = "Aktif (%@)";
 "No active sessions right now" = "Tidak ada sesi aktif saat ini";
 "LIVE" = "LIVE";
+
+/* Direct edition updates */
+"Check for Updates…" = "Periksa Pembaruan…";
+"Checking for updates…" = "Memeriksa pembaruan…";
+"MonitorX is up to date." = "MonitorX sudah versi terbaru.";
+"MonitorX %@ is available." = "MonitorX %@ tersedia.";
+"Download Update" = "Unduh Pembaruan";
+"Downloading update…" = "Mengunduh pembaruan…";
+"Verifying update…" = "Memverifikasi pembaruan…";
+"MonitorX %@ is ready to install." = "MonitorX %@ siap diinstal.";
+"Install and Relaunch" = "Instal dan Buka Kembali";
+"Installing update…" = "Menginstal pembaruan…";
+"Open Disk Image" = "Buka Citra Disk";
+"Automatic installation failed. Open the disk image to install manually." = "Penginstalan otomatis gagal. Buka citra disk untuk menginstal secara manual.";
+"Couldn't check for updates." = "Tidak dapat memeriksa pembaruan.";
+"Couldn't download the update." = "Tidak dapat mengunduh pembaruan.";
+"GitHub request limit reached. Try again later." = "Batas permintaan GitHub tercapai. Coba lagi nanti.";
+"Update verification failed." = "Verifikasi pembaruan gagal.";
+"This update requires a newer version of macOS." = "Pembaruan ini memerlukan versi macOS yang lebih baru.";
+"Try Again" = "Coba Lagi";
+"Close" = "Tutup";

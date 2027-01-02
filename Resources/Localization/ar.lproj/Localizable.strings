@@ -326,3 +326,24 @@
 "Running (%@)" = "نشطة (%@)";
 "No active sessions right now" = "لا توجد جلسات نشطة حاليًا";
 "LIVE" = "مباشر";
+
+/* Direct edition updates */
+"Check for Updates…" = "التحقق من وجود تحديثات…";
+"Checking for updates…" = "جارٍ البحث عن تحديثات…";
+"MonitorX is up to date." = "لديك أحدث إصدار من MonitorX.";
+"MonitorX %@ is available." = "يتوفر MonitorX %@.";
+"Download Update" = "تنزيل التحديث";
+"Downloading update…" = "جارٍ تنزيل التحديث…";
+"Verifying update…" = "جارٍ التحقق من سلامة التحديث…";
+"MonitorX %@ is ready to install." = "MonitorX %@ جاهز للتثبيت.";
+"Install and Relaunch" = "تثبيت وإعادة التشغيل";
+"Installing update…" = "جارٍ تثبيت التحديث…";
+"Open Disk Image" = "فتح صورة القرص";
+"Automatic installation failed. Open the disk image to install manually." = "تعذّر التثبيت التلقائي. افتح صورة القرص للتثبيت يدويًا.";
+"Couldn't check for updates." = "تعذّر البحث عن تحديثات.";
+"Couldn't download the update." = "تعذّر تنزيل التحديث.";
+"GitHub request limit reached. Try again later." = "تم بلوغ الحد الأقصى لطلبات GitHub. حاول مرة أخرى لاحقًا.";
+"Update verification failed." = "تعذّر التحقق من سلامة التحديث.";
+"This update requires a newer version of macOS." = "يتطلب هذا التحديث إصدارًا أحدث من macOS.";
+"Try Again" = "إعادة المحاولة";
+"Close" = "إغلاق";

@@ -1,12 +1,13 @@
 # MonitorX 隐私政策 / Privacy Policy
 
-最后更新 / Last updated: 2026-12-10
+最后更新 / Last updated: 2027-01-02
 
 ## 简体中文
 
 MonitorX 不向开发者收集或上传个人信息，不含统计、广告或崩溃上报。
 
 - **系统监控在本机完成**：CPU、内存、网络、磁盘等系统监控不发起网络请求。
+- **直装版手动更新**时，点击「检查更新」会向 GitHub 请求公开的最新正式版信息，在本机比较版本。点击「下载更新」后，才会从 GitHub 及其文件分发服务下载更新包和所需的校验信息。GitHub 可收到 IP 地址等常规请求信息。请求不包含监控读数、额度、会话内容或账号凭证。App Store 版不发起这些请求。
 - **可选 Codex 额度监控（直装版）**：默认由本机官方 Codex CLI 查询额度。主动启用「Codex 直接查询」并确认授权后，MonitorX 会读取本机 Codex `auth.json` 中的访问令牌和账号标识，仅发送给 ChatGPT 官方额度端点。令牌仅在请求期间保留于内存，不保存、导出、刷新或向开发者发送；不发起模型任务。可点击「仅使用 CLI」撤销直接读取授权，也可关闭卡片和菜单栏额度来停止查询。额度及更新时间保存在进程内存中。
 - **数据只在本机**：CPU、内存、网络、磁盘、电池和硬件信息都在你的 Mac 上实时读取并显示，不会离开这台设备。
 - **本地设置**：菜单栏显示项、语言、开机启动及额度授权等偏好设置保存在本机的 macOS 偏好设置中。额度授权可在 App 内撤销；删除 App 不会删除用户选择的源快照文件。
@@ -23,6 +24,7 @@ MonitorX 不向开发者收集或上传个人信息，不含统计、广告或�
 MonitorX does not collect or upload personal information to the developer. It contains no analytics, ads or crash reporting.
 
 - **Local system monitoring**: CPU, memory, network and disk monitoring make no network requests.
+- **Manual updates in the direct edition** contact GitHub when you choose Check for Updates. MonitorX compares versions locally. Choosing Download Update retrieves the installer and any required checksum file from GitHub and its download hosts. GitHub receives standard request information such as your IP address. The requests contain no monitoring data, quotas, conversation content or account credentials. The App Store edition makes none of these requests.
 - **Optional Codex quota monitoring (direct edition)**: by default, the official local Codex CLI queries quota. After you explicitly enable direct queries and confirm consent, MonitorX reads the access token and account identifier from the local Codex `auth.json` and sends them only to the official ChatGPT quota endpoint. The token is held in memory only during the request; it is never saved, exported, renewed or sent to the developer. No model task is initiated. Use CLI only revokes direct credential access; disabling both quota displays stops polling. Readings and timestamps stay in process memory.
 - **Your data stays on your Mac**: CPU, memory, network, disk, battery and hardware information is read and displayed locally and never leaves your device.
 - **Local settings**: preferences such as menu bar items, language, launch at login and quota grants are stored in macOS preferences on your Mac. Quota access can be revoked in the app. Removing the app does not delete user-selected source snapshots.

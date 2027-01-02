@@ -326,3 +326,24 @@
 "Running (%@)" = "运行中 (%@)";
 "No active sessions right now" = "当前没有运行中的会话";
 "LIVE" = "运行中";
+
+/* Direct edition updates */
+"Check for Updates…" = "检查更新…";
+"Checking for updates…" = "正在检查更新…";
+"MonitorX is up to date." = "MonitorX 已是最新版本。";
+"MonitorX %@ is available." = "发现新版本 MonitorX %@。";
+"Download Update" = "下载更新";
+"Downloading update…" = "正在下载更新…";
+"Verifying update…" = "正在校验更新…";
+"MonitorX %@ is ready to install." = "MonitorX %@ 已就绪，可以安装。";
+"Install and Relaunch" = "安装并重新启动";
+"Installing update…" = "正在安装更新…";
+"Open Disk Image" = "打开磁盘映像";
+"Automatic installation failed. Open the disk image to install manually." = "自动安装失败。请打开磁盘映像手动安装。";
+"Couldn't check for updates." = "无法检查更新。";
+"Couldn't download the update." = "无法下载更新。";
+"GitHub request limit reached. Try again later." = "已达到 GitHub 请求上限，请稍后重试。";
+"Update verification failed." = "更新包校验失败。";
+"This update requires a newer version of macOS." = "此更新需要更高版本的 macOS。";
+"Try Again" = "重试";
+"Close" = "关闭";

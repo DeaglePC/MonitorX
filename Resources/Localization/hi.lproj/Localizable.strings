@@ -326,3 +326,24 @@
 "Running (%@)" = "सक्रिय (%@)";
 "No active sessions right now" = "अभी कोई सक्रिय सत्र नहीं है";
 "LIVE" = "LIVE";
+
+/* Direct edition updates */
+"Check for Updates…" = "अपडेट देखें…";
+"Checking for updates…" = "अपडेट खोजे जा रहे हैं…";
+"MonitorX is up to date." = "MonitorX का नवीनतम संस्करण इंस्टॉल है।";
+"MonitorX %@ is available." = "MonitorX %@ उपलब्ध है।";
+"Download Update" = "अपडेट डाउनलोड करें";
+"Downloading update…" = "अपडेट डाउनलोड हो रहा है…";
+"Verifying update…" = "अपडेट की पुष्टि हो रही है…";
+"MonitorX %@ is ready to install." = "MonitorX %@ इंस्टॉल करने के लिए तैयार है।";
+"Install and Relaunch" = "इंस्टॉल करके फिर खोलें";
+"Installing update…" = "अपडेट इंस्टॉल हो रहा है…";
+"Open Disk Image" = "डिस्क इमेज खोलें";
+"Automatic installation failed. Open the disk image to install manually." = "अपने आप इंस्टॉल नहीं हो सका। मैन्युअल रूप से इंस्टॉल करने के लिए डिस्क इमेज खोलें।";
+"Couldn't check for updates." = "अपडेट नहीं खोजे जा सके।";
+"Couldn't download the update." = "अपडेट डाउनलोड नहीं हो सका।";
+"GitHub request limit reached. Try again later." = "GitHub अनुरोधों की सीमा पूरी हो गई है। बाद में फिर कोशिश करें।";
+"Update verification failed." = "अपडेट की पुष्टि नहीं हो सकी।";
+"This update requires a newer version of macOS." = "इस अपडेट के लिए macOS का नया संस्करण चाहिए।";
+"Try Again" = "फिर कोशिश करें";
+"Close" = "बंद करें";

@@ -88,6 +88,10 @@ Claude 查询复用官方 Claude Code 的登录凭证；API 计费凭证不提�
    或右键 → 打开。
 3. 启动后自动显示主窗口；点击黄色最小化按钮或关闭窗口后，应用继续在菜单栏运行。
 
+**更新直装版**时，打开窗口右上角的「···」或右键点按菜单栏图标，选择「检查更新…」。也可以从「MonitorX」应用菜单进入。MonitorX 只在你主动检查时查询 [GitHub Releases 的最新正式版](https://github.com/DeaglePC/MonitorX/releases/latest)，不会安装预发布版或降级。
+
+发现新版本后，点「下载更新」可查看进度或取消。校验通过后，点「安装并重新启动」。如果应用所在位置不可写，可打开已验证的磁盘映像，退出 MonitorX 后将新版拖入「应用程序」。App Store 版通过商店更新。
+
 **从源码构建**（只需要 Command Line Tools，不需要 Xcode，要求 macOS 26 SDK）：
 
 ```bash
@@ -171,6 +175,10 @@ Scripts/release_appstore.sh
 两个脚本的头部注释里有一次性准备步骤（证书、公证凭据、描述文件）。产物在 `dist/`。
 
 **自动发布（GitHub Actions）**：推送 `v*` 标签即触发 [`.github/workflows/release.yml`](.github/workflows/release.yml)，在 macOS 26 runner 上构建官网版，并把 `.dmg`、`.zip`、`SHA256SUMS.txt` 上传到对应的 GitHub Release（`v1.2.0-beta.1` 这类带 `-` 的标签发布为预发布版）。
+
+应用内更新使用 `MonitorX-<版本>.dmg`，校验大小和 GitHub 提供的 SHA-256（缺少摘要时读取同一 Release 的 `SHA256SUMS.txt`）。磁盘映像和应用都必须使用 MonitorX 的 Developer ID 签名，ad-hoc 包无法通过应用内更新安装。若更换开发团队，需提前调整 `UpdateInstaller.swift` 中的签名要求。构建直装版时，`Scripts/build.sh` 优先使用 `VERSION`，未指定时读取最近的版本标签。
+
+运行 `Scripts/check_release_update.sh` 做离线检查。加 `--live` 会下载最新正式版，并在临时目录里测试安装和启动失败时的回滚，测试不会启动下载的应用或修改已安装的副本。
 
 ```bash
 git tag v1.2.0 && git push origin v1.2.0

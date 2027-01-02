@@ -326,3 +326,24 @@
 "Running (%@)" = "Đang chạy (%@)";
 "No active sessions right now" = "Hiện không có phiên nào đang chạy";
 "LIVE" = "LIVE";
+
+/* Direct edition updates */
+"Check for Updates…" = "Kiểm tra bản cập nhật…";
+"Checking for updates…" = "Đang kiểm tra bản cập nhật…";
+"MonitorX is up to date." = "MonitorX đang ở phiên bản mới nhất.";
+"MonitorX %@ is available." = "Đã có MonitorX %@.";
+"Download Update" = "Tải bản cập nhật";
+"Downloading update…" = "Đang tải bản cập nhật…";
+"Verifying update…" = "Đang xác minh bản cập nhật…";
+"MonitorX %@ is ready to install." = "MonitorX %@ đã sẵn sàng để cài đặt.";
+"Install and Relaunch" = "Cài đặt và mở lại";
+"Installing update…" = "Đang cài đặt bản cập nhật…";
+"Open Disk Image" = "Mở ảnh đĩa";
+"Automatic installation failed. Open the disk image to install manually." = "Không thể cài đặt tự động. Hãy mở ảnh đĩa để cài đặt thủ công.";
+"Couldn't check for updates." = "Không thể kiểm tra bản cập nhật.";
+"Couldn't download the update." = "Không thể tải bản cập nhật.";
+"GitHub request limit reached. Try again later." = "Đã đạt giới hạn yêu cầu của GitHub. Vui lòng thử lại sau.";
+"Update verification failed." = "Không thể xác minh bản cập nhật.";
+"This update requires a newer version of macOS." = "Bản cập nhật này yêu cầu phiên bản macOS mới hơn.";
+"Try Again" = "Thử lại";
+"Close" = "Đóng";

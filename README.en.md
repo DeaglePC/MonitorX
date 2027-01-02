@@ -88,6 +88,10 @@ The app displays the latest reading: `*` means stale data or a failed refresh; `
    Alternatively, right-click the app and choose Open.
 3. The main window opens at launch. Close it or click the yellow minimize button to keep MonitorX running in the menu bar.
 
+**Update the direct edition** by choosing **Check for Updates…** from the **···** menu, the menu bar icon’s right-click menu, or the MonitorX application menu. MonitorX checks the [latest stable GitHub Release](https://github.com/DeaglePC/MonitorX/releases/latest) only when asked. It skips prereleases and never offers a downgrade.
+
+Choose **Download Update** to see progress or cancel. After verification, choose **Install and Relaunch**. If the app location is read-only, open the verified disk image, quit MonitorX and drag the new copy into Applications. The App Store edition updates through the store.
+
 **Build from source** with Command Line Tools and the macOS 26 SDK; Xcode is not required:
 
 ```bash
@@ -170,6 +174,10 @@ Scripts/release_appstore.sh
 Both scripts document one-time certificate, notarization and provisioning setup in their header comments. Output goes to `dist/`.
 
 **GitHub Actions releases**: pushing a `v*` tag triggers [the release workflow](.github/workflows/release.yml). It builds the direct edition on a macOS 26 runner and uploads the DMG, ZIP and `SHA256SUMS.txt` to the corresponding GitHub Release. Tags containing `-`, such as `v1.2.0-beta.1`, create prereleases.
+
+The updater checks the size and SHA-256 digest of `MonitorX-<version>.dmg` against GitHub’s asset metadata, falling back to the release’s `SHA256SUMS.txt` if the digest is missing. Both the disk image and the app must carry MonitorX’s Developer ID signature. Ad-hoc releases are ineligible for in-app installation. Plan any team change ahead of time by updating the signing requirement in `UpdateInstaller.swift`. For direct builds, `Scripts/build.sh` uses `VERSION` when set and otherwise looks up the nearest version tag.
+
+Run `Scripts/check_release_update.sh` for offline checks. Add `--live` to download the latest stable release and test installation and rollback after a simulated launch failure in a temporary directory. The test leaves installed copies untouched and never launches the downloaded app.
 
 ```bash
 git tag v1.2.0 && git push origin v1.2.0
